@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단어장 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 24px; margin: 6px 0 14px; }
+  a { color: inherit; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+  .줄 { display: flex; align-items: center; gap: 12px; padding: 13px 16px;
+        border-bottom: 1px solid #ececf0; }
+  .줄:last-child { border-bottom: none; }
+  .줄 .이름 { flex: 1; min-width: 0; }
+  .오른 { color: #8e8e93; flex-shrink: 0; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 18px; }
+  input[type=checkbox] { width: 22px; height: 22px; flex-shrink: 0; }
+  .뜻 { color: #8e8e93; font-size: 13px; }
+</style>
+<p><a href="index.html" class="오른">← 오늘</a></p>
+<h1 id="제목">단어장</h1>
+<div id="본문" class="안내">불러오는 중…</div>
+
+<script type="module">
+import { supabase, 로그인확인, 저장하기 } from "./js/db.js";
+import { 단어불러오기, 안전하게 } from "./js/화면.js";
+
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+const 본문 = document.getElementById("본문");
+const 고른것 = Number(new URLSearchParams(location.search).get("단어장")) || null;
+
+try {
+  const { 단어들, 단어장들 } = await 단어불러오기();
+  본문.className = "";
+
+  if (!고른것) {
+    const 셈 = (id) => 단어들.filter((w) => !w.지움 && w.단어장ids.includes(id)).length;
+    const 순 = [...단어장들].sort((a, b) => 셈(b.id) - 셈(a.id));
+    본문.innerHTML = `
+      <div class="안내">체크한 단어장에서만 출제됩니다. 한 권씩 정복하려면 한 권만 켜 두세요.</div>
+      <div class="묶음">${순.map((b) => `
+        <div class="줄">
+          <input type="checkbox" data-책="${b.id}" ${b.복습대상 ? "checked" : ""}>
+          <a class="이름" href="books.html?단어장=${b.id}">${안전하게(b.이름)}${
+            b.문장 ? ' <span class="뜻">문장</span>' : ""}</a>
+          <a class="오른" href="books.html?단어장=${b.id}">${셈(b.id)}개 ›</a>
+        </div>`).join("")}</div>`;
+
+    // 체크를 누르면 **바로** 저장한다. 실패하면 체크를 되돌린다 —
+    // 안 되돌리면 켠 줄 알았는데 출제가 안 돼 고장으로 보인다
+    for (const 칸 of 본문.querySelectorAll("input[type=checkbox]")) {
+      칸.addEventListener("change", async () => {
+        const 켤까 = 칸.checked;
+        칸.disabled = true;
+        const 됐나 = await 저장하기(
+          supabase.from("단어장").update({ 복습대상: 켤까 })
+            .eq("id", Number(칸.dataset.책)),
+          "복습할 단어장을 저장하지 못했습니다");
+        if (!됐나) 칸.checked = !켤까;
+        칸.disabled = false;
+      });
+    }
+  } else {
+    const 책 = 단어장들.find((b) => b.id === 고른것);
+    document.getElementById("제목").textContent = 책?.이름 ?? "단어장";
+    const 목록 = 단어들.filter((w) => !w.지움 && w.단어장ids.includes(고른것))
+      .sort((a, b) => a.표제어.localeCompare(b.표제어, "en"));
+    본문.innerHTML = 목록.length === 0
+      ? `<div class="안내">이 단어장에는 단어가 없습니다.</div>`
+      : `<div class="안내">${목록.length}개</div><div class="묶음">${목록.map((w) => `
+          <a class="줄" href="word.html?w=${encodeURIComponent(w.표제어)}">
+            <span class="이름">${안전하게(w.표제어)}
+              <span class="뜻">${안전하게((w.뜻들 ?? [])[0] ?? "")}</span></span>
+            <span class="오른">${w.졸업 ? "졸업" : w.도입됨 ? w.단계 + 1 + "단계" : "새"}</span>
+          </a>`).join("")}</div>`;
+  }
+} catch (e) {
+  본문.className = "안내";
+  본문.textContent = e.message;
+}
+</script>

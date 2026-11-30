@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단어 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  a { color: #007aff; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  h1 { margin: 0 0 4px; font-size: 28px; word-break: break-word; }
+  .작은 { color: #8e8e93; font-size: 14px; }
+  h4 { margin: 16px 0 3px; font-size: 12px; color: #8e8e93; }
+  h4:first-child { margin-top: 0; }
+  .뜻 { font-size: 17px; margin: 4px 0; }
+  .금 { border: none; border-top: 1px solid #ececf0; margin: 12px 0; }
+  .몸 { line-height: 1.65; font-size: 15px; }
+</style>
+<p><a href="#" id="뒤로">← 뒤로</a></p>
+<div id="본문" class="작은">불러오는 중…</div>
+
+<script type="module">
+import { supabase, 로그인확인 } from "./js/db.js";
+import { 안전하게, 전부읽기 } from "./js/화면.js";
+import { 간격, 특별관리기준 } from "./js/간격반복.js";
+
+document.getElementById("뒤로").addEventListener("click", (e) => {
+  e.preventDefault();
+  if (history.length > 1) history.back(); else location.href = "index.html";
+});
+
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+const 표제어 = new URLSearchParams(location.search).get("w") ?? "";
+const 본문 = document.getElementById("본문");
+
+try {
+  // 단어 하나만 읽는다. 상세를 보려고 2,875개를 다 읽을 이유가 없다
+  const { data: 찾은것, error } = await supabase.from("단어")
+    .select("*").eq("표제어", 표제어).limit(1);
+  if (error) throw new Error("불러오지 못했습니다: " + error.message);
+  const w = (찾은것 ?? [])[0];
+  if (!w) throw new Error("그 단어를 찾지 못했습니다.");
+
+  const [소속, 단어장들] = await Promise.all([
+    supabase.from("단어_단어장").select("단어장id").eq("단어id", w.id),
+    전부읽기("단어장", "id,이름"),
+  ]);
+  const 이름들 = (소속.data ?? [])
+    .map((j) => 단어장들.find((b) => b.id === j.단어장id)?.이름)
+    .filter(Boolean);
+
+  const 자 = w.자료 ?? {};
+  const 묶 = (제목, 안) => (안 ? `<h4>${제목}</h4><div class="몸">${안}</div>` : "");
+  const 자료안 = [
+    묶("의미", (자.연어 ?? []).map((c) =>
+      `• ${안전하게(c.영어)} → ${안전하게(c.한국어)}`).join("<br>")),
+    묶("예문", (자.예문 ?? []).map((e) =>
+      `${안전하게(e.영어)}<br><span class="작은">${안전하게(e.한국어)}</span>`).join("<br>")),
+    묶("유사어", (자.유사어 ?? []).map(안전하게).join(" · ")),
+    자.빈도 ? `<h4>실제 사용 빈도</h4><div class="몸">${"⭐".repeat(자.빈도)}
+      <br><span class="작은">Claude 가 매긴 추정치입니다. 말뭉치 통계가 아닙니다.</span></div>` : "",
+  ].join("");
+
+  본문.className = "";
+  본문.innerHTML = `
+    <div class="묶음">
+      <h1>${안전하게(w.표제어)}</h1>
+      ${w.발음 ? `<div class="작은">[${안전하게(w.발음)}]</div>` : ""}
+      <hr class="금">
+      ${(w.뜻들 ?? []).map((t) => `<div class="뜻">${안전하게(t)}</div>`).join("")}
+    </div>
+    ${w.연속못외움 >= 특별관리기준 ? `<div class="묶음" style="color:#c0750b">
+      ⚠️ 이 단어를 계속 헷갈리고 있어요<br>
+      <span class="작은">연속으로 ${w.연속못외움}번 못 외웠습니다.
+      간격을 기다리지 않고 오늘 다시 나옵니다.</span></div>` : ""}
+    ${자료안 ? `<div class="묶음">${자료안}</div>`
+             : `<div class="묶음 작은">예문·유사어가 아직 없습니다.</div>`}
+    <div class="묶음">
+      <h4>진도</h4>
+      <div class="몸">
+        ${w.졸업 ? "졸업했습니다"
+                 : w.도입됨 ? `${w.단계 + 1}단계 · ${간격[Math.min(w.단계, 간격.length - 1)]}일 간격`
+                            : "아직 한 번도 안 나왔습니다"}<br>
+        다음 복습: ${안전하게(w.다음복습일 ?? "없음")}<br>
+        외운 횟수 ${w.외운횟수}회 · 못 외운 횟수 ${w.못외운횟수}회
+        ${w.마지막틀린때 ? `<br>마지막으로 틀린 날: ${안전하게(w.마지막틀린때)}` : ""}
+      </div>
+      ${이름들.length ? `<h4>속한 단어장</h4><div class="몸">${
+        이름들.map(안전하게).join(" · ")}</div>` : ""}
+    </div>
+    <div class="묶음"><a href="card.html?w=${encodeURIComponent(w.표제어)}">이 단어 하나 체크하기 →</a></div>`;
+} catch (e) {
+  본문.className = "작은";
+  본문.textContent = e.message;
+}
+</script>
