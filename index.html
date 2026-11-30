@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JD Voca 푸시 실험</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; padding: 24px; line-height: 1.6; }
+  #상태 { margin-top: 16px; padding: 12px; background: #f2f2f7; border-radius: 8px;
+          white-space: pre-wrap; font-size: 14px; }
+  button { font-size: 17px; padding: 12px 20px; margin-top: 16px; }
+</style>
+<h1>JD Voca 푸시 실험</h1>
+<p>0단계 실험용입니다. 단어장이 아닙니다.</p>
+<div id="상태">페이지가 열렸습니다.</div>
+<script>
+  const 상자 = document.getElementById("상태");
+  상자.textContent += "\n" + (window.matchMedia("(display-mode: standalone)").matches
+    ? "홈 화면 앱으로 열렸습니다 ✅"
+    : "⚠️ Safari 로 열렸습니다. 홈 화면에 추가한 아이콘으로 여세요");
+</script>
