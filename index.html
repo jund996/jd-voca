@@ -7,40 +7,81 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px 16px 60px;
-         background: #f2f2f7; }
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
   h1 { font-size: 28px; margin: 8px 0 16px; }
   .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
-  .줄 { display: flex; justify-content: space-between; padding: 14px 16px;
+  .줄 { display: flex; justify-content: space-between; gap: 10px; padding: 14px 16px;
         border-bottom: 1px solid #ececf0; color: inherit; text-decoration: none; }
   .줄:last-child { border-bottom: none; }
-  .오른 { color: #8e8e93; }
-  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.5; padding: 0 4px; }
+  .오른 { color: #8e8e93; flex-shrink: 0; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 18px; }
+  button.큰 { width: 100%; padding: 16px; font-size: 17px; border: none;
+              background: #fff; color: #007aff; }
+  button.큰:disabled { color: #c7c7cc; }
 </style>
 <h1>오늘</h1>
-<div id="본문">불러오는 중…</div>
+<div id="본문" class="안내">불러오는 중…</div>
 
 <script type="module">
-import { 로그인확인, supabase } from "./js/db.js";
+import { 로그인확인 } from "./js/db.js";
+import { 단어불러오기, 줄, 안전하게 } from "./js/화면.js";
+import { 오늘큐, 구성, 복습대상, 새단어들 } from "./js/복습큐.js";
+import { 오늘값보기, 연속일수보기 } from "./js/통계.js";
+import { 오늘 } from "./js/날짜.js";
 
-const 사용자 = await 로그인확인();
-if (사용자) {
-  // Task 6 에서 진짜 오늘 화면으로 바꾼다. 지금은 로그인이 됐는지만 보인다
-  document.getElementById("본문").innerHTML = `
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+const 본문 = document.getElementById("본문");
+try {
+  const { 단어들, 단어장들, 설정, 대상단어장들 } = await 단어불러오기();
+  if (!설정) throw new Error("설정 줄이 없습니다. 데이터 옮기기를 먼저 해야 합니다.");
+
+  const 날 = 오늘();
+  const 인자 = { 단어들, 오늘: 날, 한도: 설정.하루개수,
+                대상단어장들, 새단어최소: 설정.새단어최소 };
+  const 큐 = 오늘큐(인자);
+  const 짜임 = 구성(인자);
+  const 연속 = 연속일수보기(설정, 날);
+
+  const 공부중 = 단어들.filter((w) => w.도입됨 && !w.졸업 && !w.지움).length;
+  const 졸업 = 단어들.filter((w) => w.졸업).length;
+
+  본문.className = "";
+  본문.innerHTML = `
+    ${대상단어장들.size === 0 ? `<div class="안내">복습할 단어장을 아직 고르지 않았습니다. 설정에서 골라 주세요.</div>` : ""}
     <div class="묶음">
-      <div class="줄"><span>로그인</span><span class="오른">됐습니다 ✅</span></div>
-      <div class="줄"><span>계정</span><span class="오른">${사용자.email}</span></div>
+      ${줄("오늘 체크한 개수", 오늘값보기(설정.마지막공부일, 설정.오늘푼수, 날) + "개")}
+      ${줄("오늘 외웠다", 오늘값보기(설정.마지막공부일, 설정.오늘외운수, 날) + "개")}
+      ${줄("오늘 못 외웠다", 오늘값보기(설정.마지막공부일, 설정.오늘못외운수, 날) + "개")}
+      ${줄("연속 학습", 연속 === 0 ? "없음" : 연속 + "일")}
+      ${줄("복습할 단어", 복습대상(인자).length + "개")}
+      ${줄("처음 보는 단어", 새단어들(인자).length + "개")}
+      ${줄("오늘 남은 단어", 큐.length + "개")}
+      ${큐.length ? 줄("그중 복습 · 새 단어", `${짜임.복습}개 · ${짜임.새단어}개`) : ""}
     </div>
-    <div class="안내">
-      아직 단어를 옮기지 않았습니다. 다음은 <b>데이터 옮기기</b>입니다.
+    ${짜임.새단어막힘 ? `<div class="안내">복습이 몫 ${설정.하루개수}개를 다 채워서 지금은 새 단어가 나오지 않습니다. 설정에서 <b>하루 새 단어 최소</b>를 올리면 복습이 밀려도 그만큼은 나옵니다.</div>` : ""}
+    <div class="묶음">
+      <button class="큰" id="몰아서" ${큐.length ? "" : "disabled"}>몰아서 보기</button>
     </div>
     <div class="묶음">
-      <div class="줄" style="cursor:pointer" id="나가기">
-        <span style="color:#c0392b">로그아웃</span><span></span>
-      </div>
+      ${줄("공부 중", 공부중 + "개")}
+      ${줄("졸업", 졸업 + "개")}
+    </div>
+    <div class="묶음">
+      ${줄("단어장", 단어장들.length + "개", "books.html")}
+      ${줄("설정", "", "settings.html")}
     </div>`;
-  document.getElementById("나가기").addEventListener("click", async () => {
-    await supabase.auth.signOut();
-    location.replace("login.html");
+
+  // 몰아서 보기는 **목록을 지금 붙잡아** 카드로 넘긴다.
+  // 카드가 한 개 처리할 때마다 큐를 다시 계산하면 그 단어가 큐에서 빠져
+  // 한 칸씩 건너뛰고 일찍 끝난다 (iOS 앱에서 실제로 겪은 일이다)
+  document.getElementById("몰아서").addEventListener("click", () => {
+    if (!큐.length) return;
+    sessionStorage.setItem("몰아서볼것", JSON.stringify(큐.map((w) => w.id)));
+    location.href = "card.html?몰아서=1";
   });
+} catch (e) {
+  본문.className = "안내";
+  본문.innerHTML = 안전하게(e.message);
 }
 </script>
