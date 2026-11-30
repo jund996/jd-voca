@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>단어장 · JD Voca</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -26,14 +26,17 @@
   .단추줄 button:disabled { color: #c7c7cc; }
   .파란 { color: #007aff; }
 </style>
-<p><a href="index.html" class="오른">← 오늘</a></p>
-<h1 id="제목">단어장</h1>
+<p id="뒤로"></p>
+<h1 id="제목">내 단어장</h1>
 <div id="본문" class="안내">불러오는 중…</div>
 
 <script type="module">
 import { supabase, 로그인확인, 저장하기, 알리기 } from "./js/db.js";
 import { 단어불러오기, 안전하게, 알림다시짜기 } from "./js/화면.js";
 import { 시트가져오기 } from "./js/단어장관리.js";
+import { 탭붙이기 } from "./js/탭.js";
+
+탭붙이기("내 단어장");
 
 if (!await 로그인확인()) throw new Error("로그인 필요");
 
@@ -76,6 +79,7 @@ try {
       });
     }
   } else {
+    document.getElementById("뒤로").innerHTML = `<a href="books.html" class="오른">← 내 단어장</a>`;
     const 책 = 단어장들.find((b) => b.id === 고른것);
     document.getElementById("제목").textContent = 책?.이름 ?? "단어장";
     const 목록 = 단어들.filter((w) => !w.지움 && w.단어장ids.includes(고른것))

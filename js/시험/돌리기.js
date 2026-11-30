@@ -8,6 +8,8 @@ import "./통계.시험.js";
 import "./시트.시험.js";
 import "./단어장규칙.시험.js";
 import "./우선.시험.js";
+import "./단어찾기.시험.js";
+import "./내보내기.시험.js";
 import { 결과 } from "./시험틀.js";
 
 const r = 결과();

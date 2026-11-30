@@ -65,12 +65,15 @@ if (id) {
     <label for="시트">구글 시트 주소 (선택)</label>
     <input id="시트" value="${안전하게(책.시트주소 ?? "")}" placeholder="https://docs.google.com/spreadsheets/d/…"
            autocapitalize="off" autocorrect="off" inputmode="url">
+    <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:17px;color:#000">
+      문장 단어장 <input id="문장" type="checkbox" ${책.문장 ? "checked" : ""} style="width:22px;height:22px"></label>
   </div>
   <div class="안내">
     시트는 <b>공유 ▸ 링크가 있는 모든 사용자 ▸ 뷰어</b>로 열어 두고, 브라우저 주소창의 주소를 그대로
     붙여넣으면 됩니다.<br>
     <b>단어 시트</b>: 첫 줄에 <code>영어, 뜻1, 뜻2, 발음, 빈도, 연어, 예문, 유사어</code> 같은 머리글을 두면
     예문·유사어까지 함께 들어옵니다. 머리글이 없으면 첫 칸을 앞면, 둘째 칸부터를 뒷면으로 읽습니다.
+    <b>문장 단어장</b>: 앞면에 한글 문장, 뒷면에 영어 문장을 두고 말해 보는 연습용입니다.
     ${id ? "" : "<br>새 단어장은 복습 대상으로 켜진 채 만들어집니다."}
   </div>
   <div class="묶음"><button id="저장">${id ? "저장" : "만들기"}</button></div>
@@ -81,7 +84,7 @@ if (id) {
 $("저장").addEventListener("click", async () => {
   $("저장").disabled = true;
   try {
-    const 입력 = { 이름: $("이름").value, 시트주소: $("시트").value };
+    const 입력 = { 이름: $("이름").value, 시트주소: $("시트").value, 문장: $("문장").checked };
     if (id) {
       await 단어장고치기(id, 입력);
       location.href = `books.html?단어장=${id}&말=${encodeURIComponent("저장했습니다.")}`;

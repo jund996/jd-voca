@@ -36,9 +36,11 @@
   <button id="못외움">못 외웠다</button>
   <button id="외움">외웠다</button>
 </div>
+<button id="지우기" style="margin-top:10px;background:none;border:none;color:#8e8e93;font-size:14px;padding:8px">이 단어 지우기</button>
 
 <script type="module">
-import { supabase, 로그인확인, 저장하기 } from "./js/db.js";
+import { supabase, 로그인확인, 저장하기, 알리기 } from "./js/db.js";
+import { 단어숨기기 } from "./js/단어장관리.js";
 import { 단어불러오기, 안전하게, 알림다시짜기 } from "./js/화면.js";
 import { 외웠다, 못외웠다 } from "./js/간격반복.js";
 import { 오늘셈 } from "./js/통계.js";
@@ -149,12 +151,17 @@ function 그리기() {
       <p class="작은">오늘 외웠다 ${현재설정.오늘외운수}개 · 못 외웠다 ${현재설정.오늘못외운수}개</p>
       <p><a href="index.html">오늘 화면으로</a></p>`;
     $("단추들").style.display = "none";
+    $("지우기").style.display = "none";
     sessionStorage.removeItem("몰아서볼것");
     return;
   }
   const w = 볼것[순번];
+  지울까 = false;
+  $("지우기").textContent = "이 단어 지우기";
   $("순번").textContent = `${연습 ? "연습 " : ""}${순번 + 1} / ${볼것.length}`;
   $("표제어").textContent = w.표제어;
+  // 문장은 길어서 단어 크기로 쓰면 화면을 넘친다. 길이로 정한다 (iOS 와 같은 방식)
+  $("표제어").style.fontSize = w.표제어.length > 40 ? "20px" : w.표제어.length > 16 ? "24px" : "";
   뜻보임 = false;
   $("뒷면").classList.remove("보임");
   $("뒷면").innerHTML = "";
@@ -222,6 +229,26 @@ async function 처리(외웠나) {
   순번++;
   그리기();
 }
+
+// 이 단어 지우기 — iOS 카드에 있던 것. 되돌릴 수 있어도 실수로 누르기 쉬운 자리라 한 번 더 묻는다
+let 지울까 = false;
+$("지우기").addEventListener("click", async () => {
+  if (순번 >= 볼것.length) return;
+  const w = 볼것[순번];
+  if (!지울까) { 지울까 = true; $("지우기").textContent = `정말 "${w.표제어}" 지우기 (설정에서 되돌릴 수 있음)`; return; }
+  지울까 = false;
+  $("지우기").textContent = "이 단어 지우기";
+  try {
+    await 단어숨기기(w.id);
+    w.지움 = true;
+    if (!연습) 알림다시짜기({ ...전부, 설정: 현재설정 });
+    알리기(`지웠습니다: "${w.표제어}". 설정 ▸ 지운 단어에서 되돌릴 수 있습니다.`, true);
+    순번++;
+    그리기();
+  } catch (e) {
+    알리기(e.message);
+  }
+});
 
 $("외움").addEventListener("click", () => 처리(true));
 $("못외움").addEventListener("click", () => 처리(false));

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>단어 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 28px; margin: 8px 0 12px; }
+  a { color: inherit; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+  .줄 { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #ececf0; }
+  .줄:last-child { border-bottom: none; }
+  .이름 { flex: 1; min-width: 0; }
+  .뜻 { color: #8e8e93; font-size: 13px; display: block; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap; }
+  .오른 { color: #8e8e93; flex-shrink: 0; font-size: 14px; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 12px; }
+  #찾기 { width: 100%; box-sizing: border-box; font-size: 17px; padding: 10px 14px; border: none;
+          border-radius: 10px; background: #e3e3e8; margin-bottom: 12px; font-family: inherit; }
+  .마디 { display: flex; background: #e3e3e8; border-radius: 9px; padding: 2px; margin-bottom: 12px; }
+  .마디 button { flex: 1; border: none; background: none; padding: 7px 0; font: inherit; font-size: 13px;
+                 border-radius: 7px; color: #000; }
+  .마디 button.켜짐 { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }
+  .뒤로 { color: #8e8e93; }
+</style>
+<div id="머리"></div>
+<h1 id="제목">단어</h1>
+<input id="찾기" type="search" placeholder="단어나 뜻으로 찾기" autocapitalize="off" autocorrect="off">
+<div id="본문" class="안내">불러오는 중…</div>
+
+<script type="module">
+import { 로그인확인 } from "./js/db.js";
+import { 단어불러오기, 안전하게 } from "./js/화면.js";
+import { 거르기종류, 거르기, 찾기, 진도말 } from "./js/단어찾기.js";
+import { 탭붙이기 } from "./js/탭.js";
+
+탭붙이기("단어");
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+// 단어 탭은 **찾아보기 전용**이다 (iOS 와 같다). 만들고 고치는 것은 내 단어장 탭에서 한다.
+// 주소: words.html (단어장 고르기) · words.html?단어장=0 (전체 단어) · words.html?단어장=<id>
+const 고른값 = new URLSearchParams(location.search).get("단어장");
+const 고른것 = 고른값 === null ? null : Number(고른값);     // 0 = 전체
+const 본문 = document.getElementById("본문");
+const 찾기칸 = document.getElementById("찾기");
+let 거름 = "전체";
+
+const 단어줄 = (w) => `
+  <a class="줄" href="word.html?w=${encodeURIComponent(w.표제어)}">
+    <span class="이름">${안전하게(w.표제어)}<span class="뜻">${안전하게((w.뜻들 ?? [])[0] ?? "")}</span></span>
+    <span class="오른">${w.못외운횟수 ? `못 외움 ${w.못외운횟수} · ` : ""}${진도말(w)}</span>
+  </a>`;
+
+try {
+  const { 단어들, 단어장들 } = await 단어불러오기();
+
+  if (고른것 !== null) {
+    const 책 = 단어장들.find((b) => b.id === 고른것);
+    document.getElementById("제목").textContent = 고른것 === 0 ? "전체 단어" : (책?.이름 ?? "단어장");
+    document.getElementById("머리").innerHTML = `<p><a class="뒤로" href="words.html">← 단어</a></p>`;
+    찾기칸.placeholder = 고른것 === 0 ? "단어나 뜻으로 찾기" : "이 단어장에서 찾기";
+  }
+  const 범위 = 고른것 ? 단어들.filter((w) => w.단어장ids.includes(고른것)) : 단어들;
+
+  /** 단어장 고르기 — 단어장을 고르지 않았고 검색어도 없을 때 (iOS: 단어장 먼저 고르기) */
+  function 단어장목록() {
+    const 셈 = (id) => 단어들.filter((w) => !w.지움 && w.단어장ids.includes(id)).length;
+    const 순 = [...단어장들].sort((a, b) => 셈(b.id) - 셈(a.id));
+    본문.innerHTML = `
+      <div class="묶음"><a class="줄" href="words.html?단어장=0">
+        <span class="이름">전체 단어</span><span class="오른">${단어들.filter((w) => !w.지움).length}개 ›</span></a></div>
+      <div class="묶음">${순.map((b) => `
+        <a class="줄" href="words.html?단어장=${b.id}">
+          <span class="이름">${안전하게(b.이름)}${b.복습대상 ? " <span style='color:#34c759'>●</span>" : ""}</span>
+          <span class="오른">${셈(b.id)}개 ›</span></a>`).join("")}</div>
+      <div class="안내"><span style="color:#34c759">●</span> 복습 중인 단어장. 만들거나 고치려면 내 단어장 탭으로 가세요.</div>`;
+  }
+
+  /** 단어 목록 — 거르기(전체·공부 중·졸업·어려움)와 찾기. 많으면 앞의 300개만 그린다 */
+  function 단어목록() {
+    const 결과 = 찾기(거르기(범위, 거름), 찾기칸.value);
+    const 보일것 = 결과.slice(0, 300);
+    본문.innerHTML = `
+      <div class="마디">${거르기종류.map((k) =>
+        `<button data-k="${k}" class="${k === 거름 ? "켜짐" : ""}">${k}</button>`).join("")}</div>
+      <div class="안내">${결과.length}개${결과.length > 보일것.length
+        ? ` — 앞의 ${보일것.length}개만 보입니다. 검색어를 넣어 좁혀 주세요` : ""}</div>
+      ${보일것.length ? `<div class="묶음">${보일것.map(단어줄).join("")}</div>` : ""}`;
+    for (const b of 본문.querySelectorAll(".마디 button")) {
+      b.addEventListener("click", () => { 거름 = b.dataset.k; 그리기(); });
+    }
+  }
+
+  function 그리기() {
+    본문.className = "";
+    if (고른것 === null && !찾기칸.value.trim()) 단어장목록(); else 단어목록();
+  }
+  찾기칸.addEventListener("input", 그리기);
+  그리기();
+} catch (e) {
+  본문.className = "안내";
+  본문.textContent = e.message;
+}
+</script>

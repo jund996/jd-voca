@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>단어 · JD Voca</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -22,7 +22,9 @@
 <div id="본문" class="작은">불러오는 중…</div>
 
 <script type="module">
-import { supabase, 로그인확인 } from "./js/db.js";
+import { supabase, 로그인확인, 알리기 } from "./js/db.js";
+import { 탭붙이기 } from "./js/탭.js";
+import { 단어되돌리기 } from "./js/단어장관리.js";
 import { 안전하게, 전부읽기 } from "./js/화면.js";
 import { 간격, 특별관리기준 } from "./js/간격반복.js";
 
@@ -31,6 +33,7 @@ document.getElementById("뒤로").addEventListener("click", (e) => {
   if (history.length > 1) history.back(); else location.href = "index.html";
 });
 
+탭붙이기("단어");
 if (!await 로그인확인()) throw new Error("로그인 필요");
 
 const 표제어 = new URLSearchParams(location.search).get("w") ?? "";
@@ -68,6 +71,8 @@ try {
 
   본문.className = "";
   본문.innerHTML = `
+    ${w.지움 ? `<div class="묶음" style="color:#8e8e93">🗑 지운 단어입니다. 복습·알림·목록에 나오지 않습니다.
+      <br><a href="#" id="되돌리기">되돌리기 →</a></div>` : ""}
     <div class="묶음">
       <h1>${안전하게(w.표제어)}</h1>
       ${w.발음 ? `<div class="작은">[${안전하게(w.발음)}]</div>` : ""}
@@ -88,6 +93,7 @@ try {
                             : "아직 한 번도 안 나왔습니다"}<br>
         다음 복습: ${안전하게(w.다음복습일 ?? "없음")}<br>
         외운 횟수 ${w.외운횟수}회 · 못 외운 횟수 ${w.못외운횟수}회
+        ${w.연속못외움 ? `<br>연속 못 외움 ${w.연속못외움}회` : ""}
         ${w.마지막틀린때 ? `<br>마지막으로 틀린 날: ${안전하게(w.마지막틀린때)}` : ""}
       </div>
       ${이름들.length ? `<h4>속한 단어장</h4><div class="몸">${
@@ -96,6 +102,11 @@ try {
     <div class="묶음"><a href="card.html?w=${encodeURIComponent(w.표제어)}">이 단어 하나 체크하기 →</a></div>
     <div class="묶음"><a href="word-edit.html?w=${encodeURIComponent(w.표제어)}${
       단어장 ? `&단어장=${단어장}` : ""}">편집 →</a></div>`;
+
+  document.getElementById("되돌리기")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try { await 단어되돌리기(w.id); location.reload(); } catch (오류) { 알리기(오류.message); }
+  });
 } catch (e) {
   본문.className = "작은";
   본문.textContent = e.message;

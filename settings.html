@@ -1,70 +1,108 @@
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>설정 · JD Voca</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
          background: #f2f2f7; -webkit-text-size-adjust: 100%; }
-  h1 { font-size: 24px; margin: 6px 0 14px; }
-  a { color: #8e8e93; text-decoration: none; }
-  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+  h1 { font-size: 28px; margin: 8px 0 14px; }
+  h3 { font-size: 13px; color: #8e8e93; font-weight: 400; margin: 18px 16px 6px; }
+  a { color: inherit; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
   .줄 { display: flex; justify-content: space-between; align-items: center; gap: 10px;
         padding: 11px 16px; border-bottom: 1px solid #ececf0; }
   .줄:last-child { border-bottom: none; }
+  .오른 { color: #8e8e93; }
   input { font-size: 17px; border: none; text-align: right; background: none;
           font-family: inherit; }
-  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 18px; }
-  button { width: 100%; padding: 15px; font-size: 17px; border: none;
-           background: #fff; color: #007aff; font-family: inherit; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 4px 16px 10px; }
+  button { width: 100%; padding: 14px; font-size: 17px; border: none;
+           background: #fff; color: #007aff; font-family: inherit; text-align: left; }
+  button:disabled { color: #c7c7cc; }
+  .빨강 { color: #c0392b; }
 </style>
-<p><a href="index.html">← 오늘</a></p>
 <h1>설정</h1>
 <div id="본문" class="안내">불러오는 중…</div>
 
 <script type="module">
 import { supabase, 로그인확인, 저장하기, 알리기 } from "./js/db.js";
-import { 단어불러오기, 알림다시짜기 } from "./js/화면.js";
+import { 단어불러오기, 알림다시짜기, 줄 } from "./js/화면.js";
+import { 알림켜기, 알림끄기, 이폰구독 } from "./js/푸시.js";
+import { 진도내보내기 } from "./js/내보내기.js";
+import { 탭붙이기 } from "./js/탭.js";
 
+탭붙이기("설정");
 const 사용자 = await 로그인확인();
 if (!사용자) throw new Error("로그인 필요");
 
 const 본문 = document.getElementById("본문");
 const $ = (id) => document.getElementById(id);
+const 말 = new URLSearchParams(location.search).get("말");
+if (말) 알리기(말, true);
 
-const { data: 설정들, error } = await supabase.from("설정").select("*").limit(1);
-if (error || !설정들?.length) {
-  본문.textContent = error ? "불러오지 못했습니다: " + error.message : "설정 줄이 없습니다.";
-} else {
-  const s = 설정들[0];
+try {
+  const [자료, 남은알림, 이폰] = await Promise.all([
+    단어불러오기(),
+    supabase.from("보낼알림").select("id", { count: "exact", head: true }).eq("보냈나", false),
+    이폰구독().catch(() => null),
+  ]);
+  const { 단어들, 단어장들, 설정: s, 대상단어장들 } = 자료;
+  if (!s) throw new Error("설정 줄이 없습니다.");
+
+  const 산것 = 단어들.filter((w) => !w.지움);
+  const 지운것 = 단어들.filter((w) => w.지움);
+  const 복습대상수 = 산것.filter((w) => w.단어장ids.some((id) => 대상단어장들.has(id))).length;
+  const 이폰켜짐 = !!이폰;
+
   본문.className = "";
   본문.innerHTML = `
+    <h3>알림</h3>
     <div class="묶음">
-      <div class="줄"><span>알림 시작 시각</span>
+      ${줄("이 폰 알림", 이폰켜짐 ? "켜짐" : "꺼짐")}
+      <button id="알림단추" class="${이폰켜짐 ? "빨강" : ""}">${이폰켜짐 ? "이 폰 알림 끄기" : "이 폰 알림 켜기"}</button>
+    </div>
+    <div class="묶음">
+      <div class="줄"><span>시작 시각</span>
         <input id="시작" type="time" value="${s.시작시각.slice(0, 5)}"></div>
-      <div class="줄"><span>알림 종료 시각</span>
+      <div class="줄"><span>종료 시각</span>
         <input id="종료" type="time" value="${s.종료시각.slice(0, 5)}"></div>
       <div class="줄"><span>한 번에 예약할 개수</span>
         <input id="개수" type="number" min="1" max="200" value="${s.하루개수}" style="width:70px"></div>
       <div class="줄"><span>하루 새 단어 최소</span>
         <input id="새최소" type="number" min="0" max="20" value="${s.새단어최소}" style="width:70px"></div>
+      <button id="저장">저장</button>
     </div>
     <div class="안내">
       <b>한 번에 예약할 개수</b>는 하루 총량이 아닙니다. 체크해서 자리가 비면 다음 단어가
-      채워지므로 하루에 받는 총 개수는 더 많을 수 있습니다. 같은 단어는 답하기 전까지
-      한 번만 옵니다.<br><br>
+      채워지므로 하루에 받는 총 개수는 더 많을 수 있습니다. 같은 단어는 답하기 전까지 한 번만 옵니다.<br>
       <b>하루 새 단어 최소</b>: 복습이 아무리 밀려도 이만큼은 새 단어 자리를 떼어 둡니다.
-      0이면 복습이 몫을 다 채운 날에는 새 단어가 안 나옵니다.
-      <b>상한이 아니라 최소입니다</b> — 복습이 적은 날에는 새 단어가 남은 자리를 다 씁니다.
+      상한이 아니라 최소입니다. 0이면 복습이 몫을 다 채운 날에는 새 단어가 안 나옵니다.
     </div>
-    <div class="묶음"><button id="저장">저장</button></div>
+
+    <h3>단어장</h3>
     <div class="묶음">
-      <a class="줄" href="books.html" style="color:inherit">
-        <span>복습할 단어장 고르기</span><span>›</span></a>
+      ${줄("복습할 단어장 고르기", 대상단어장들.size + "개 ›", "books.html")}
+      ${줄("지운 단어", 지운것.length + "개 ›", "deleted.html")}
     </div>
-    <div class="묶음"><button id="나가기" style="color:#c0392b">로그아웃</button></div>`;
+    <div class="안내">지운 단어는 복습·알림·목록에 나오지 않습니다. 진도는 남아 있어 되돌릴 수 있습니다.</div>
+
+    <h3>데이터</h3>
+    <div class="묶음"><button id="내보내기">진도 내보내기</button></div>
+    <div class="안내">진도의 정본은 서버(Supabase)에 있습니다. 그래도 진도는 되찾을 곳이 없으니
+      가끔 파일로 받아 <b>파일 앱</b>에 두세요. 단어·뜻·예문·진도·단어장이 모두 들어갑니다.</div>
+
+    <h3>담긴 것</h3>
+    <div class="묶음">
+      ${줄("단어장", 단어장들.length + "개")}
+      ${줄("단어", 산것.length + "개")}
+      ${줄("복습 대상 단어", 복습대상수 + "개")}
+      ${줄("예약된 알림", (남은알림.count ?? 0) + "개")}
+      ${줄("로그인", 사용자.email ?? "")}
+    </div>
+    <div class="묶음"><button id="나가기" class="빨강">로그아웃</button></div>`;
 
   $("저장").addEventListener("click", async () => {
     const 시작 = $("시작").value, 종료 = $("종료").value;
@@ -72,32 +110,48 @@ if (error || !설정들?.length) {
 
     // **값을 거른다.** 종료가 시작보다 이르면 알림 시각을 하나도 못 뽑는다.
     // 개수가 0이면 오늘 큐가 영영 비어 아무것도 안 나온다
-    if (!시작 || !종료 || 종료 <= 시작) {
-      알리기("종료 시각이 시작 시각보다 늦어야 합니다."); return;
-    }
+    if (!시작 || !종료 || 종료 <= 시작) { 알리기("종료 시각이 시작 시각보다 늦어야 합니다."); return; }
     if (!(개수 >= 1 && 개수 <= 200)) { 알리기("한 번에 예약할 개수는 1~200 입니다."); return; }
     if (!(새최소 >= 0 && 새최소 <= 20)) { 알리기("하루 새 단어 최소는 0~20 입니다."); return; }
 
     $("저장").disabled = true;
+    const 새설정 = { 시작시각: 시작, 종료시각: 종료, 하루개수: 개수, 새단어최소: 새최소 };
     const 됐나 = await 저장하기(
-      supabase.from("설정").update({
-        시작시각: 시작, 종료시각: 종료, 하루개수: 개수, 새단어최소: 새최소,
-      }).eq("주인", 사용자.id),
-      "설정을 저장하지 못했습니다");
+      supabase.from("설정").update(새설정).eq("주인", 사용자.id), "설정을 저장하지 못했습니다");
     if (!됐나) { $("저장").disabled = false; return; }
+    // 시간대와 개수가 바뀌었으니 **아직 안 보낸** 알림을 새 설정으로 다시 짠다
+    await 알림다시짜기({ 단어들, 대상단어장들, 설정: { ...s, ...새설정 } });
+    location.replace("settings.html?말=" + encodeURIComponent("저장했습니다. 오늘 알림을 새 설정으로 다시 짰습니다."));
+  });
 
-    // 시간대와 개수가 바뀌었으니 **아직 안 보낸** 알림을 새 설정으로 다시 짠다.
-    // 이미 보낸 것은 건드리지 않는다
-    const { 단어들, 대상단어장들 } = await 단어불러오기();
-    await 알림다시짜기({
-      단어들, 대상단어장들,
-      설정: { ...s, 시작시각: 시작, 종료시각: 종료, 하루개수: 개수, 새단어최소: 새최소 } });
-    location.href = "index.html";
+  // 켜기는 **사용자가 누른 순간에만** 권한을 물을 수 있다 (iOS 규칙). 홈 화면 앱에서만 된다
+  $("알림단추").addEventListener("click", async () => {
+    $("알림단추").disabled = true;
+    const 됐나 = 이폰켜짐 ? await 알림끄기() : await 알림켜기();
+    if (됐나) location.replace("settings.html?말=" + encodeURIComponent(
+      이폰켜짐 ? "이 폰 알림을 껐습니다." : "이 폰 알림을 켰습니다."));
+    else $("알림단추").disabled = false;
+  });
+
+  $("내보내기").addEventListener("click", async () => {
+    $("내보내기").disabled = true;
+    $("내보내기").textContent = "만드는 중…";
+    try {
+      const 수 = await 진도내보내기();
+      알리기(`단어 ${수}개를 담은 파일을 만들었습니다.`, true);
+    } catch (e) {
+      알리기(e.message);
+    }
+    $("내보내기").disabled = false;
+    $("내보내기").textContent = "진도 내보내기";
   });
 
   $("나가기").addEventListener("click", async () => {
     await supabase.auth.signOut();
     location.replace("login.html");
   });
+} catch (e) {
+  본문.className = "안내";
+  본문.textContent = e.message;
 }
 </script>

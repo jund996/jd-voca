@@ -45,13 +45,13 @@ async function 소속넣기(단어ids, 단어장id) {
 // ── 단어장 ────────────────────────────────────────────
 
 /** 새 단어장. 넣은 단어가 바로 복습에 들어가야 자연스러워 **복습 대상으로 켠 채** 만든다 */
-export async function 단어장만들기({ 이름, 시트주소 }) {
-  const 행 = { 이름: 단어장이름(이름), 시트주소: 시트주소확인(시트주소, csv주소), 복습대상: true };
+export async function 단어장만들기({ 이름, 시트주소, 문장 = false }) {
+  const 행 = { 이름: 단어장이름(이름), 시트주소: 시트주소확인(시트주소, csv주소), 복습대상: true, 문장: !!문장 };
   return 확인(await supabase.from("단어장").insert(행).select().single(), "단어장 만들기");
 }
 
-export async function 단어장고치기(id, { 이름, 시트주소 }) {
-  const 행 = { 이름: 단어장이름(이름), 시트주소: 시트주소확인(시트주소, csv주소) };
+export async function 단어장고치기(id, { 이름, 시트주소, 문장 = false }) {
+  const 행 = { 이름: 단어장이름(이름), 시트주소: 시트주소확인(시트주소, csv주소), 문장: !!문장 };
   확인(await supabase.from("단어장").update(행).eq("id", id), "단어장 고치기");
 }
 
@@ -161,4 +161,18 @@ export async function 단어빼기(단어id, 단어장id) {
   if (남은것.length) return false;
   확인(await supabase.from("단어").delete().eq("id", 단어id), "단어 지우기");
   return true;
+}
+
+// ── 지우기 (숨기기) ─────────────────────────────────────
+
+/**
+ * 단어를 "지운 단어" 로 보낸다. **실제로 지우지 않는다** (iOS `isExcluded` 와 같다) —
+ * 복습·알림·목록에서만 빠지고 진도는 그대로 남아, 설정 ▸ 지운 단어에서 되돌릴 수 있다
+ */
+export async function 단어숨기기(단어id) {
+  확인(await supabase.from("단어").update({ 지움: true }).eq("id", 단어id), "단어 지우기");
+}
+
+export async function 단어되돌리기(단어id) {
+  확인(await supabase.from("단어").update({ 지움: false }).eq("id", 단어id), "되돌리기");
 }

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>지운 단어 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 24px; margin: 6px 0 14px; }
+  a { color: inherit; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+  .줄 { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #ececf0; }
+  .줄:last-child { border-bottom: none; }
+  .이름 { flex: 1; min-width: 0; }
+  .뜻 { color: #8e8e93; font-size: 13px; display: block; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 14px; }
+  button { border: none; background: #e8f0fe; color: #007aff; font: inherit; font-size: 14px;
+           padding: 7px 12px; border-radius: 8px; flex-shrink: 0; }
+  button:disabled { color: #c7c7cc; background: #f2f2f7; }
+</style>
+<p><a href="settings.html" style="color:#8e8e93">← 설정</a></p>
+<h1>지운 단어</h1>
+<div id="본문" class="안내">불러오는 중…</div>
+
+<script type="module">
+import { 로그인확인, 알리기 } from "./js/db.js";
+import { 단어불러오기, 안전하게, 알림다시짜기 } from "./js/화면.js";
+import { 단어되돌리기 } from "./js/단어장관리.js";
+import { 탭붙이기 } from "./js/탭.js";
+
+탭붙이기("설정");
+if (!await 로그인확인()) throw new Error("로그인 필요");
+const 본문 = document.getElementById("본문");
+
+try {
+  const 자료 = await 단어불러오기();
+  const 지운것 = 자료.단어들.filter((w) => w.지움)
+    .sort((a, b) => a.표제어.localeCompare(b.표제어, "en"));
+  본문.className = "";
+  본문.innerHTML = 지운것.length === 0
+    ? `<div class="안내">지운 단어가 없습니다. 단어 편집이나 카드에서 "이 단어 지우기" 를 누르면 여기로 옵니다.</div>`
+    : `<div class="안내">${지운것.length}개. 복습·알림·목록에 나오지 않습니다. 되돌리면 진도 그대로 다시 나옵니다.</div>
+       <div class="묶음">${지운것.map((w) => `
+         <div class="줄">
+           <a class="이름" href="word.html?w=${encodeURIComponent(w.표제어)}">${안전하게(w.표제어)}
+             <span class="뜻">${안전하게((w.뜻들 ?? [])[0] ?? "")}</span></a>
+           <button data-id="${w.id}">되돌리기</button>
+         </div>`).join("")}</div>`;
+
+  for (const b of 본문.querySelectorAll("button[data-id]")) {
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await 단어되돌리기(Number(b.dataset.id));
+        const w = 자료.단어들.find((x) => x.id === Number(b.dataset.id));
+        if (w) w.지움 = false;
+        b.textContent = "되돌림";
+        // 되돌린 단어가 오늘 큐에 들어갈 수 있다
+        if (자료.설정) 알림다시짜기(자료);
+      } catch (e) {
+        알리기(e.message);
+        b.disabled = false;
+      }
+    });
+  }
+} catch (e) {
+  본문.className = "안내";
+  본문.textContent = e.message;
+}
+</script>

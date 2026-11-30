@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>집중 · JD Voca</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -33,10 +33,17 @@ import { supabase, 로그인확인 } from "./js/db.js";
 import { 단어불러오기, 안전하게, 전부읽기 } from "./js/화면.js";
 import { 오늘의우선, 애먹는단어, 신호 } from "./js/우선.js";
 import { 오늘 } from "./js/날짜.js";
+import { 오늘큐 } from "./js/복습큐.js";
+import { 진도말 } from "./js/단어찾기.js";
+import { 탭붙이기 } from "./js/탭.js";
+
+탭붙이기("오늘");
 
 if (!await 로그인확인()) throw new Error("로그인 필요");
 
-const 종류 = new URLSearchParams(location.search).get("종류") === "애먹는" ? "애먹는" : "우선";
+// 우선 = 오늘 가장 필요한 단어, 애먹는 = 애먹는 단어, 오늘 = 오늘 남은 단어 (iOS TodayWordListView)
+const 받은종류 = new URLSearchParams(location.search).get("종류");
+const 종류 = ["애먹는", "오늘"].includes(받은종류) ? 받은종류 : "우선";
 const 본문 = document.getElementById("본문");
 
 /**
@@ -61,11 +68,26 @@ const 줄들 = (목록) => 목록.map((w) => `
       w.빈도 ? `<br>${"⭐".repeat(w.빈도)}` : ""}</span>
   </a>`).join("");
 
-try {
-  const { 단어들 } = await 단어불러오기();
-  await 빈도붙이기(단어들);
-  const 날 = 오늘();
+/** 오늘 남은 단어. **연습이 아니다** — 몰아서 보기는 오늘 화면의 것과 같고 진도에 남는다 */
+function 오늘목록({ 단어들, 설정, 대상단어장들 }, 날) {
+  document.getElementById("제목").textContent = "오늘 남은 단어";
+  const 볼것 = 오늘큐({ 단어들, 오늘: 날, 한도: 설정.하루개수, 대상단어장들, 새단어최소: 설정.새단어최소 });
+  본문.innerHTML = `
+    <div class="묶음"><button class="큰" id="몰아서" ${볼것.length ? "" : "disabled"}>${볼것.length}개 몰아서 보기</button></div>
+    <div class="안내">알림으로 하나씩 올 단어들입니다. 여기서 체크하면 진도에 남습니다.</div>
+    ${볼것.length ? `<div class="묶음">${볼것.map((w) => `
+      <a class="줄" href="word.html?w=${encodeURIComponent(w.표제어)}">
+        <span class="이름">${안전하게(w.표제어)}<span class="뜻">${안전하게((w.뜻들 ?? [])[0] ?? "")}</span></span>
+        <span class="오른">${진도말(w)}</span></a>`).join("")}</div>`
+      : `<div class="안내">오늘 몫을 다 봤습니다.</div>`}`;
+  document.getElementById("몰아서").addEventListener("click", () => {
+    sessionStorage.setItem("몰아서볼것", JSON.stringify(볼것.map((w) => w.id)));
+    location.href = "card.html?몰아서=1";
+  });
+}
 
+/** 오늘 가장 필요한 단어 · 애먹는 단어. 여기서 보는 카드는 **연습**이다 (아무것도 저장하지 않는다) */
+function 집중목록(단어들, 날) {
   let 볼것, 안;
   if (종류 === "우선") {
     document.getElementById("제목").textContent = "오늘 가장 필요한 단어";
@@ -90,7 +112,6 @@ try {
         : `<div class="안내">아직 못 외운 단어가 없습니다.</div>`}`;
   }
 
-  본문.className = "";
   본문.innerHTML = `
     <div class="묶음"><button class="큰" id="연습" ${볼것.length ? "" : "disabled"}>
       ${볼것.length}개 연습하기</button></div>
@@ -103,6 +124,17 @@ try {
     sessionStorage.setItem("연습볼것", JSON.stringify(볼것.map((w) => w.id)));
     location.href = `card.html?연습=1&종류=${종류}`;
   });
+}
+
+try {
+  const 자료 = await 단어불러오기();
+  const 날 = 오늘();
+  본문.className = "";
+  if (종류 === "오늘") 오늘목록(자료, 날);
+  else {
+    await 빈도붙이기(자료.단어들);
+    집중목록(자료.단어들, 날);
+  }
 } catch (e) {
   본문.className = "안내";
   본문.textContent = e.message;

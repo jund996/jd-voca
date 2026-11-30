@@ -60,3 +60,25 @@ export async function 알림켜기() {
     return false;
   }
 }
+
+/** 이 폰(이 브라우저)의 구독. 없으면 null. 다른 폰의 구독은 DB 에만 있다 */
+export async function 이폰구독() {
+  if (!("serviceWorker" in navigator)) return null;
+  const 등록 = await navigator.serviceWorker.getRegistration();
+  return 등록 ? await 등록.pushManager.getSubscription() : null;
+}
+
+/**
+ * 이 폰의 알림을 끈다. DB 의 구독 줄을 먼저 지운다 — 그래야 서버가 더 보내지 않는다.
+ * 브라우저 쪽 구독 해지는 실패해도 괜찮다 (DB 에 없으면 아무도 보내지 않는다)
+ */
+export async function 알림끄기() {
+  const 구독 = await 이폰구독();
+  if (!구독) return true;
+  const 됐나 = await 저장하기(
+    supabase.from("푸시구독").delete().eq("endpoint", 구독.endpoint),
+    "알림을 끄지 못했습니다");
+  if (!됐나) return false;
+  try { await 구독.unsubscribe(); } catch (_) { /* DB 에서 지웠으니 더 오지 않는다 */ }
+  return true;
+}

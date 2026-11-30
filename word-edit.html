@@ -28,7 +28,7 @@
 <script type="module">
 import { supabase, 로그인확인, 알리기 } from "./js/db.js";
 import { 안전하게, 단어불러오기, 알림다시짜기 } from "./js/화면.js";
-import { 단어넣기, 단어고치기, 단어빼기 } from "./js/단어장관리.js";
+import { 단어넣기, 단어고치기, 단어빼기, 단어숨기기 } from "./js/단어장관리.js";
 
 if (!await 로그인확인()) throw new Error("로그인 필요");
 
@@ -94,6 +94,9 @@ const 뜻 = (i) => 안전하게((단어.뜻들 ?? [])[i] ?? "");
     ? "고쳐도 진도(단계·다음 복습일·외운 횟수)는 그대로입니다."
     : "이미 다른 단어장에 있는 단어면 진도와 뜻을 그대로 두고 이 단어장에만 더합니다."}</div>
   <div class="묶음"><button id="저장">${표제어 ? "저장" : "넣기"}</button></div>
+  ${표제어 ? `
+  <div class="묶음"><button id="숨기기" class="빨강">이 단어 지우기</button></div>
+  <div class="안내">복습·알림·목록에서 빠집니다. 진도는 남아 있어 <b>설정 ▸ 지운 단어</b>에서 되돌릴 수 있습니다.</div>` : ""}
   ${표제어 && 단어장id ? `
   <div class="묶음"><button id="빼기" class="빨강">"${안전하게(책이름)}" 에서 빼기</button></div>
   <div id="빼기안내" class="안내">${빼면사라짐
@@ -122,6 +125,21 @@ $("저장").addEventListener("click", async () => {
   } catch (e) {
     알리기(e.message);
     $("저장").disabled = false;
+  }
+});
+
+// 지우기는 되돌릴 수 있어 한 번에 한다 (iOS `isExcluded` 와 같다)
+$("숨기기")?.addEventListener("click", async () => {
+  $("숨기기").disabled = true;
+  try {
+    await 단어숨기기(단어.id);
+    await 알림다시();
+    location.replace(단어장id
+      ? `books.html?단어장=${단어장id}&말=${encodeURIComponent(`지웠습니다: "${단어.표제어}". 설정 ▸ 지운 단어에서 되돌릴 수 있습니다.`)}`
+      : `settings.html?말=${encodeURIComponent(`지웠습니다: "${단어.표제어}".`)}`);
+  } catch (e) {
+    알리기(e.message);
+    $("숨기기").disabled = false;
   }
 });
 
