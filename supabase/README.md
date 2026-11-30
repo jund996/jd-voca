@@ -7,6 +7,11 @@
 
 `functions/send/index.ts` 를 Supabase ▸ Edge Functions ▸ `send` 에 붙여넣고 Deploy 한다.
 
+**그 함수의 Verify JWT 는 꺼 둔다.** 아래 주기 작업은 publishable 키(`sb_publishable_…`)로
+부르는데, 이 키는 JWT 가 아니라서 켜 두면 함수가 돌기 전에 401 로 막힌다
+([Supabase 문서](https://supabase.com/docs/guides/functions/auth)). 이 함수는 시각이 된
+알림을 보내기만 해서 누가 불러도 새는 것이 없다. 2026-12-01 끈 상태에서 200 을 확인했다.
+
 필요한 Secrets (Supabase ▸ Edge Functions ▸ Secrets):
 
 | 이름 | 값 |

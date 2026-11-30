@@ -15,9 +15,14 @@ export function 같나(이름, 받은것, 바란것) {
 
 export function 묶음(이름) { 줄.push(`\n[${이름}]`); }
 
-export function 끝내기() {
+/** 결과 글과 실패 수. 브라우저(`끝내기`)와 node(`돌리기.js`)가 같이 쓴다 */
+export function 결과() {
   const 전체 = 줄.filter(l => l.startsWith("✔") || l.startsWith("✘")).length;
-  줄.push(`\n결과: ${전체 - 실패}/${전체} 통과, 실패 ${실패}`);
-  document.getElementById("결과").textContent = 줄.join("\n");
-  document.title = 실패 ? `실패 ${실패}` : "전부 통과";
+  return { 글: 줄.join("\n") + `\n\n결과: ${전체 - 실패}/${전체} 통과, 실패 ${실패}`, 실패 };
+}
+
+export function 끝내기() {
+  const r = 결과();
+  document.getElementById("결과").textContent = r.글;
+  document.title = r.실패 ? `실패 ${r.실패}` : "전부 통과";
 }

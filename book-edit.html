@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단어장 편집 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 24px; margin: 6px 0 14px; }
+  a { color: #8e8e93; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+  label { display: block; padding: 10px 16px 0; font-size: 12px; color: #8e8e93; }
+  input { display: block; width: 100%; box-sizing: border-box; border: none; padding: 6px 16px 12px;
+          font-size: 17px; font-family: inherit; background: none; border-bottom: 1px solid #ececf0; }
+  input:last-child { border-bottom: none; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 18px; }
+  button { width: 100%; padding: 15px; font-size: 17px; border: none;
+           background: #fff; color: #007aff; font-family: inherit; }
+  button:disabled { color: #c7c7cc; }
+  .빨강 { color: #c0392b; }
+</style>
+<p><a href="#" id="뒤로">← 뒤로</a></p>
+<h1 id="제목">새 단어장</h1>
+<div id="본문" class="안내">불러오는 중…</div>
+
+<script type="module">
+import { supabase, 로그인확인, 알리기 } from "./js/db.js";
+import { 안전하게, 단어불러오기, 알림다시짜기 } from "./js/화면.js";
+import { 단어장만들기, 단어장고치기, 지우기미리보기, 단어장지우기 } from "./js/단어장관리.js";
+
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+const id = Number(new URLSearchParams(location.search).get("단어장")) || null;
+const 본문 = document.getElementById("본문");
+const $ = (x) => document.getElementById(x);
+$("뒤로").addEventListener("click", (e) => {
+  e.preventDefault();
+  location.href = id ? `books.html?단어장=${id}` : "books.html";
+});
+
+/** 단어가 바뀌면 오늘 알림이 달라진다. 실패해도 진도를 잃는 일은 아니라 조용히 넘어간다 */
+async function 알림다시() {
+  const d = await 단어불러오기();
+  if (d.설정) await 알림다시짜기(d);
+}
+
+let 책 = { 이름: "", 시트주소: "" };
+if (id) {
+  const { data, error } = await supabase.from("단어장").select("*").eq("id", id).limit(1);
+  if (error || !data?.length) {
+    본문.textContent = error ? "불러오지 못했습니다: " + error.message : "그 단어장을 찾지 못했습니다.";
+    throw new Error("단어장 없음");
+  }
+  책 = data[0];
+  $("제목").textContent = "단어장 편집";
+}
+
+본문.className = "";
+본문.innerHTML = `
+  <div class="묶음">
+    <label for="이름">이름</label>
+    <input id="이름" value="${안전하게(책.이름)}" placeholder="예: Holes">
+    <label for="시트">구글 시트 주소 (선택)</label>
+    <input id="시트" value="${안전하게(책.시트주소 ?? "")}" placeholder="https://docs.google.com/spreadsheets/d/…"
+           autocapitalize="off" autocorrect="off" inputmode="url">
+  </div>
+  <div class="안내">
+    시트는 <b>공유 ▸ 링크가 있는 모든 사용자 ▸ 뷰어</b>로 열어 두고, 브라우저 주소창의 주소를 그대로
+    붙여넣으면 됩니다.<br>
+    <b>단어 시트</b>: 첫 줄에 <code>영어, 뜻1, 뜻2, 발음, 빈도, 연어, 예문, 유사어</code> 같은 머리글을 두면
+    예문·유사어까지 함께 들어옵니다. 머리글이 없으면 첫 칸을 앞면, 둘째 칸부터를 뒷면으로 읽습니다.
+    ${id ? "" : "<br>새 단어장은 복습 대상으로 켜진 채 만들어집니다."}
+  </div>
+  <div class="묶음"><button id="저장">${id ? "저장" : "만들기"}</button></div>
+  ${id ? `
+  <div class="묶음"><button id="지우기" class="빨강">이 단어장 지우기</button></div>
+  <div id="지우기안내" class="안내"></div>` : ""}`;
+
+$("저장").addEventListener("click", async () => {
+  $("저장").disabled = true;
+  try {
+    const 입력 = { 이름: $("이름").value, 시트주소: $("시트").value };
+    if (id) {
+      await 단어장고치기(id, 입력);
+      location.href = `books.html?단어장=${id}&말=${encodeURIComponent("저장했습니다.")}`;
+    } else {
+      const 새것 = await 단어장만들기(입력);
+      location.href = `books.html?단어장=${새것.id}&말=${encodeURIComponent(
+        `"${새것.이름}" 단어장을 만들었습니다.`)}`;
+    }
+  } catch (e) {
+    알리기(e.message);
+    $("저장").disabled = false;
+  }
+});
+
+// 지우기는 **한 번 더 누르게** 한다. 이 단어장에만 있던 단어는 진도와 함께 사라지고 되돌릴 수 없다.
+// 첫 번째 누름에서 몇 개가 사라지는지 먼저 보여 준다
+let 확인받음 = false;
+$("지우기")?.addEventListener("click", async () => {
+  const 단추 = $("지우기");
+  단추.disabled = true;
+  try {
+    if (!확인받음) {
+      const { 전체, 사라짐 } = await 지우기미리보기(id);
+      $("지우기안내").innerHTML = `이 단어장의 단어 ${전체}개 중 <b>${사라짐}개는 다른 단어장에 없어서
+        진도와 함께 사라집니다. 되돌릴 수 없습니다.</b> 나머지 ${전체 - 사라짐}개는 다른 단어장에 남습니다.`;
+      단추.textContent = `정말 지우기 (단어 ${사라짐}개 함께 삭제)`;
+      확인받음 = true;
+    } else {
+      const 지운수 = await 단어장지우기(id);
+      await 알림다시();
+      location.href = `books.html?말=${encodeURIComponent(
+        `"${책.이름}" 단어장을 지웠습니다. 단어 ${지운수}개가 함께 사라졌습니다.`)}`;
+      return;
+    }
+  } catch (e) {
+    알리기(e.message + " (다시 누르면 이어서 됩니다)");
+  }
+  단추.disabled = false;
+});
+</script>

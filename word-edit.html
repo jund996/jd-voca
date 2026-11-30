@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단어 편집 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 24px; margin: 6px 0 14px; }
+  a { color: #8e8e93; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+  label { display: block; padding: 10px 16px 0; font-size: 12px; color: #8e8e93; }
+  input { display: block; width: 100%; box-sizing: border-box; border: none; padding: 6px 16px 12px;
+          font-size: 17px; font-family: inherit; background: none; border-bottom: 1px solid #ececf0; }
+  input:last-child { border-bottom: none; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 18px; }
+  button { width: 100%; padding: 15px; font-size: 17px; border: none;
+           background: #fff; color: #007aff; font-family: inherit; }
+  button:disabled { color: #c7c7cc; }
+  .빨강 { color: #c0392b; }
+</style>
+<p><a href="#" id="뒤로">← 뒤로</a></p>
+<h1 id="제목">단어 넣기</h1>
+<div id="본문" class="안내">불러오는 중…</div>
+
+<script type="module">
+import { supabase, 로그인확인, 알리기 } from "./js/db.js";
+import { 안전하게, 단어불러오기, 알림다시짜기 } from "./js/화면.js";
+import { 단어넣기, 단어고치기, 단어빼기 } from "./js/단어장관리.js";
+
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+const 주소값 = new URLSearchParams(location.search);
+const 표제어 = 주소값.get("w");                         // 있으면 고치기, 없으면 넣기
+const 단어장id = Number(주소값.get("단어장")) || null;
+const 본문 = document.getElementById("본문");
+const $ = (x) => document.getElementById(x);
+
+$("뒤로").addEventListener("click", (e) => {
+  e.preventDefault();
+  if (history.length > 1) history.back();
+  else location.href = 단어장id ? `books.html?단어장=${단어장id}` : "books.html";
+});
+
+async function 알림다시() {
+  const d = await 단어불러오기();
+  if (d.설정) await 알림다시짜기(d);
+}
+
+let 단어 = { 표제어: "", 뜻들: [], 발음: "" };
+let 책이름 = "";
+let 빼면사라짐 = false;
+
+try {
+  if (단어장id) {
+    const { data } = await supabase.from("단어장").select("이름").eq("id", 단어장id).limit(1);
+    책이름 = data?.[0]?.이름 ?? "";
+  }
+  if (표제어) {
+    const { data, error } = await supabase.from("단어").select("id,표제어,뜻들,발음")
+      .eq("표제어", 표제어).limit(1);
+    if (error) throw new Error("불러오지 못했습니다: " + error.message);
+    if (!data?.length) throw new Error("그 단어를 찾지 못했습니다.");
+    단어 = data[0];
+    $("제목").textContent = "단어 편집";
+    if (단어장id) {
+      const { data: 소속 } = await supabase.from("단어_단어장").select("단어장id").eq("단어id", 단어.id);
+      빼면사라짐 = (소속 ?? []).every((j) => j.단어장id === 단어장id);
+    }
+  } else if (!단어장id) {
+    throw new Error("어느 단어장에 넣을지 모릅니다. 단어장 화면에서 + 단어 를 눌러 주세요.");
+  }
+} catch (e) {
+  본문.textContent = e.message;
+  throw e;
+}
+
+const 뜻 = (i) => 안전하게((단어.뜻들 ?? [])[i] ?? "");
+본문.className = "";
+본문.innerHTML = `
+  ${!표제어 && 책이름 ? `<div class="안내">"${안전하게(책이름)}" 단어장에 넣습니다.</div>` : ""}
+  <div class="묶음">
+    <label for="표제어">단어</label>
+    <input id="표제어" value="${안전하게(단어.표제어)}" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <label for="뜻1">뜻 1</label><input id="뜻1" value="${뜻(0)}">
+    <label for="뜻2">뜻 2 (선택)</label><input id="뜻2" value="${뜻(1)}">
+    <label for="뜻3">뜻 3 (선택)</label><input id="뜻3" value="${뜻(2)}">
+    <label for="발음">발음 (선택)</label>
+    <input id="발음" value="${안전하게(단어.발음 ?? "")}" autocapitalize="off" autocorrect="off">
+  </div>
+  <div class="안내">${표제어
+    ? "고쳐도 진도(단계·다음 복습일·외운 횟수)는 그대로입니다."
+    : "이미 다른 단어장에 있는 단어면 진도와 뜻을 그대로 두고 이 단어장에만 더합니다."}</div>
+  <div class="묶음"><button id="저장">${표제어 ? "저장" : "넣기"}</button></div>
+  ${표제어 && 단어장id ? `
+  <div class="묶음"><button id="빼기" class="빨강">"${안전하게(책이름)}" 에서 빼기</button></div>
+  <div id="빼기안내" class="안내">${빼면사라짐
+    ? "<b>이 단어는 다른 단어장에 없어서, 빼면 진도와 함께 사라집니다.</b> 되돌릴 수 없습니다."
+    : "다른 단어장에도 있어서, 빼도 단어와 진도는 남습니다."}</div>` : ""}`;
+
+const 입력 = () => ({
+  표제어: $("표제어").value,
+  뜻들: [$("뜻1").value, $("뜻2").value, $("뜻3").value],
+  발음: $("발음").value,
+});
+
+$("저장").addEventListener("click", async () => {
+  $("저장").disabled = true;
+  try {
+    if (표제어) {
+      await 단어고치기(단어.id, 입력());
+      await 알림다시();     // 표제어가 바뀌면 아직 안 보낸 알림도 새 이름으로 다시 짜야 한다
+      location.replace(`word.html?w=${encodeURIComponent($("표제어").value.trim())}`
+        + (단어장id ? `&단어장=${단어장id}` : ""));
+    } else {
+      const 말 = await 단어넣기(단어장id, 입력());
+      await 알림다시();
+      location.replace(`books.html?단어장=${단어장id}&말=${encodeURIComponent(말)}`);
+    }
+  } catch (e) {
+    알리기(e.message);
+    $("저장").disabled = false;
+  }
+});
+
+// 빼기도 **한 번 더 누르게** 한다 — 여기에만 있던 단어는 진도와 함께 사라진다
+let 확인받음 = false;
+$("빼기")?.addEventListener("click", async () => {
+  const 단추 = $("빼기");
+  if (!확인받음) {
+    확인받음 = true;
+    단추.textContent = 빼면사라짐 ? "정말 빼기 (진도와 함께 삭제)" : "정말 빼기";
+    return;
+  }
+  단추.disabled = true;
+  try {
+    const 사라졌나 = await 단어빼기(단어.id, 단어장id);
+    await 알림다시();
+    location.replace(`books.html?단어장=${단어장id}&말=${encodeURIComponent(
+      `뺐습니다: "${단어.표제어}".` + (사라졌나 ? " 다른 단어장에 없어서 단어도 지웠습니다." : ""))}`);
+  } catch (e) {
+    알리기(e.message + " (다시 누르면 이어서 됩니다)");
+    단추.disabled = false;
+  }
+});
+</script>

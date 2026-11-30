@@ -19,19 +19,29 @@
   .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 18px; }
   input[type=checkbox] { width: 22px; height: 22px; flex-shrink: 0; }
   .뜻 { color: #8e8e93; font-size: 13px; }
+  .단추줄 { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .단추줄 a, .단추줄 button { flex: 1; min-width: 90px; text-align: center; padding: 11px 8px;
+    background: #fff; color: #007aff; border: none; border-radius: 10px; font: inherit;
+    font-size: 15px; }
+  .단추줄 button:disabled { color: #c7c7cc; }
+  .파란 { color: #007aff; }
 </style>
 <p><a href="index.html" class="오른">← 오늘</a></p>
 <h1 id="제목">단어장</h1>
 <div id="본문" class="안내">불러오는 중…</div>
 
 <script type="module">
-import { supabase, 로그인확인, 저장하기 } from "./js/db.js";
-import { 단어불러오기, 안전하게 } from "./js/화면.js";
+import { supabase, 로그인확인, 저장하기, 알리기 } from "./js/db.js";
+import { 단어불러오기, 안전하게, 알림다시짜기 } from "./js/화면.js";
+import { 시트가져오기 } from "./js/단어장관리.js";
 
 if (!await 로그인확인()) throw new Error("로그인 필요");
 
 const 본문 = document.getElementById("본문");
-const 고른것 = Number(new URLSearchParams(location.search).get("단어장")) || null;
+const 주소값 = new URLSearchParams(location.search);
+const 고른것 = Number(주소값.get("단어장")) || null;
+// 다른 화면에서 일을 마치고 돌아오면 결과를 한 줄 보여 준다 (단어 넣기·단어장 만들기 등)
+if (주소값.get("말")) 알리기(주소값.get("말"), true);
 
 try {
   const { 단어들, 단어장들 } = await 단어불러오기();
@@ -48,7 +58,8 @@ try {
           <a class="이름" href="books.html?단어장=${b.id}">${안전하게(b.이름)}${
             b.문장 ? ' <span class="뜻">문장</span>' : ""}</a>
           <a class="오른" href="books.html?단어장=${b.id}">${셈(b.id)}개 ›</a>
-        </div>`).join("")}</div>`;
+        </div>`).join("")}</div>
+      <div class="묶음"><a class="줄 파란" href="book-edit.html">+ 새 단어장</a></div>`;
 
     // 체크를 누르면 **바로** 저장한다. 실패하면 체크를 되돌린다 —
     // 안 되돌리면 켠 줄 알았는데 출제가 안 돼 고장으로 보인다
@@ -69,14 +80,39 @@ try {
     document.getElementById("제목").textContent = 책?.이름 ?? "단어장";
     const 목록 = 단어들.filter((w) => !w.지움 && w.단어장ids.includes(고른것))
       .sort((a, b) => a.표제어.localeCompare(b.표제어, "en"));
-    본문.innerHTML = 목록.length === 0
+    const 단추들 = `
+      <div class="단추줄">
+        <a href="word-edit.html?단어장=${고른것}">+ 단어</a>
+        ${책?.시트주소 ? `<button id="시트">시트에서 가져오기</button>` : ""}
+        <a href="book-edit.html?단어장=${고른것}">편집</a>
+      </div>
+      ${책?.시트주소 ? "" : `<div class="안내">구글 시트에서 단어를 받아 오려면 편집에서 시트 주소를 넣어 주세요.</div>`}`;
+    본문.innerHTML = 단추들 + (목록.length === 0
       ? `<div class="안내">이 단어장에는 단어가 없습니다.</div>`
       : `<div class="안내">${목록.length}개</div><div class="묶음">${목록.map((w) => `
-          <a class="줄" href="word.html?w=${encodeURIComponent(w.표제어)}">
+          <a class="줄" href="word.html?w=${encodeURIComponent(w.표제어)}&단어장=${고른것}">
             <span class="이름">${안전하게(w.표제어)}
               <span class="뜻">${안전하게((w.뜻들 ?? [])[0] ?? "")}</span></span>
             <span class="오른">${w.졸업 ? "졸업" : w.도입됨 ? w.단계 + 1 + "단계" : "새"}</span>
-          </a>`).join("")}</div>`;
+          </a>`).join("")}</div>`);
+
+    // 시트 가져오기. **진도는 건드리지 않는다** — 뜻·자료·소속만 바꾼다.
+    // 중간에 끊겨도 다시 누르면 이어진다(같은 결과가 되게 짰다)
+    document.getElementById("시트")?.addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = "가져오는 중…";
+      try {
+        const 말 = await 시트가져오기(책);
+        // 새 단어가 들어왔으면 오늘 알림이 달라진다
+        const 다시 = await 단어불러오기();
+        if (다시.설정) await 알림다시짜기(다시);
+        location.replace(`books.html?단어장=${고른것}&말=${encodeURIComponent(말)}`);
+      } catch (오류) {
+        알리기(오류.message + " (다시 누르면 이어서 됩니다)");
+        e.target.disabled = false;
+        e.target.textContent = "시트에서 가져오기";
+      }
+    });
   }
 } catch (e) {
   본문.className = "안내";
