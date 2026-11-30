@@ -71,10 +71,24 @@ try {
                     대상단어장들, 새단어최소: 설정.새단어최소 });
     }
   } else {
+    // 알림에서 왔다. **누른 것이 맨 앞**, 그 뒤로 보냈는데 아직 답 안 한 것들을 이어 본다.
+    //
+    // 알림 센터를 읽는 길은 없다. 대신 DB 를 본다 — 알림 센터를 지웠어도 남으므로
+    // 오히려 정확하다 (설계서 6.2). `?w=` 없이 열려도(앱 아이콘으로 열기) 밀린 것이 나온다
     const 찾는것 = 인자들.get("w");
-    const 첫 = 단어들.find((w) => w.표제어 === 찾는것)
-            ?? 단어들.find((w) => w.표제어.toLowerCase() === (찾는것 ?? "").toLowerCase());
-    볼것 = 첫 ? [첫] : [];
+    const { data: 밀린것 } = await supabase.from("보낼알림")
+      .select("표제어").eq("보냈나", true).eq("답함", false).order("보낼시각");
+
+    const 찾기 = (이름) => 단어들.find((w) => w.표제어 === 이름)
+      ?? 단어들.find((w) => w.표제어.toLowerCase() === 이름.toLowerCase());
+
+    const 본것 = new Set();
+    for (const 이름 of [찾는것, ...(밀린것 ?? []).map((r) => r.표제어)]) {
+      if (!이름 || 본것.has(이름)) continue;
+      본것.add(이름);
+      const w = 찾기(이름);
+      if (w) 볼것.push(w);
+    }
   }
 } catch (e) {
   $("가운데").innerHTML = `<p class="작은">${안전하게(e.message)}</p>`;

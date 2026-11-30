@@ -28,6 +28,7 @@ import { 단어불러오기, 줄, 안전하게, 알림다시짜기 } from "./js/
 import { 오늘큐, 구성, 복습대상, 새단어들 } from "./js/복습큐.js";
 import { 오늘값보기, 연속일수보기 } from "./js/통계.js";
 import { 오늘 } from "./js/날짜.js";
+import { 구독있나, 알림켜기 } from "./js/푸시.js";
 
 if (!await 로그인확인()) throw new Error("로그인 필요");
 
@@ -71,6 +72,18 @@ try {
       ${줄("단어장", 단어장들.length + "개", "books.html")}
       ${줄("설정", "", "settings.html")}
     </div>`;
+
+  // 알림이 등록돼 있지 않으면 켜는 단추를 보여준다.
+  // **단추를 눌렀을 때만** 권한을 물을 수 있다 (iOS 규칙)
+  if (!await 구독있나()) {
+    본문.insertAdjacentHTML("beforeend", `
+      <div class="묶음"><button class="큰" id="알림켜기">알림 받기</button></div>
+      <div class="안내">알림을 켜면 하루 동안 나눠서 단어가 옵니다. 알림을 누르면 바로 그 카드가 열립니다.</div>`);
+    document.getElementById("알림켜기").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      if (await 알림켜기()) location.reload(); else e.target.disabled = false;
+    });
+  }
 
   // 앱을 열 때 알림을 다시 짠다. 날이 바뀌었으면 어제 것이 치워지고 오늘 것이 들어간다
   알림다시짜기({ 단어들, 설정, 대상단어장들 });
