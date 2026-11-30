@@ -28,6 +28,7 @@ import { 단어불러오기, 줄, 안전하게, 알림다시짜기 } from "./js/
 import { 오늘큐, 구성, 복습대상, 새단어들 } from "./js/복습큐.js";
 import { 오늘값보기, 연속일수보기 } from "./js/통계.js";
 import { 오늘 } from "./js/날짜.js";
+import { 오늘의우선, 애먹는단어 } from "./js/우선.js";
 import { 구독있나, 알림켜기 } from "./js/푸시.js";
 
 if (!await 로그인확인()) throw new Error("로그인 필요");
@@ -44,6 +45,10 @@ try {
   const 짜임 = 구성(인자);
   const 연속 = 연속일수보기(설정, 날);
 
+  // 집중 묶음의 개수. 애먹는 단어는 두 목록을 합친 수다 — 연속 조건으로만 세면 늘 0개로 보인다
+  const 우선수 = 오늘의우선(단어들, 날).length;
+  const 애먹 = 애먹는단어(단어들);
+  const 애먹는수 = 애먹.계속헷갈리는것.length + 애먹.많이틀린것.length;
   const 공부중 = 단어들.filter((w) => w.도입됨 && !w.졸업 && !w.지움).length;
   const 졸업 = 단어들.filter((w) => w.졸업).length;
 
@@ -63,6 +68,10 @@ try {
     ${짜임.새단어막힘 ? `<div class="안내">복습이 몫 ${설정.하루개수}개를 다 채워서 지금은 새 단어가 나오지 않습니다. 설정에서 <b>하루 새 단어 최소</b>를 올리면 복습이 밀려도 그만큼은 나옵니다.</div>` : ""}
     <div class="묶음">
       <button class="큰" id="몰아서" ${큐.length ? "" : "disabled"}>몰아서 보기</button>
+    </div>
+    <div class="묶음">
+      ${줄("오늘 가장 필요한 단어", 우선수 + "개", "focus.html?종류=우선")}
+      ${줄("애먹는 단어", 애먹는수 + "개", "focus.html?종류=애먹는")}
     </div>
     <div class="묶음">
       ${줄("공부 중", 공부중 + "개")}

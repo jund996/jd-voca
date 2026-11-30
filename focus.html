@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>집중 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px 16px 60px;
+         background: #f2f2f7; -webkit-text-size-adjust: 100%; }
+  h1 { font-size: 24px; margin: 6px 0 6px; }
+  h3 { font-size: 13px; color: #8e8e93; font-weight: 600; margin: 18px 4px 6px; }
+  a { color: inherit; text-decoration: none; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+  .줄 { display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+        border-bottom: 1px solid #ececf0; }
+  .줄:last-child { border-bottom: none; }
+  .이름 { flex: 1; min-width: 0; }
+  .뜻 { color: #8e8e93; font-size: 13px; display: block; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap; }
+  .오른 { color: #8e8e93; flex-shrink: 0; font-size: 13px; text-align: right; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.55; padding: 0 4px 14px; }
+  button.큰 { width: 100%; padding: 15px; font-size: 17px; border: none; background: #fff;
+              color: #007aff; font-family: inherit; }
+  button.큰:disabled { color: #c7c7cc; }
+</style>
+<p><a href="index.html" style="color:#8e8e93">← 오늘</a></p>
+<h1 id="제목">집중</h1>
+<div id="본문" class="안내">불러오는 중…</div>
+
+<script type="module">
+import { supabase, 로그인확인 } from "./js/db.js";
+import { 단어불러오기, 안전하게, 전부읽기 } from "./js/화면.js";
+import { 오늘의우선, 애먹는단어, 신호 } from "./js/우선.js";
+import { 오늘 } from "./js/날짜.js";
+
+if (!await 로그인확인()) throw new Error("로그인 필요");
+
+const 종류 = new URLSearchParams(location.search).get("종류") === "애먹는" ? "애먹는" : "우선";
+const 본문 = document.getElementById("본문");
+
+/**
+ * 빈도(⭐)만 따로 읽는다. 예문까지 다 읽으면 2.4 MB 다.
+ * **실패해도 목록은 나온다** — 빈도는 넷째 기준이라 없으면 0 으로 보고 줄을 세운다
+ */
+async function 빈도붙이기(단어들) {
+  try {
+    const 빈도들 = await 전부읽기("단어", "id,빈도:자료->빈도");
+    const 표 = new Map(빈도들.map((r) => [r.id, Number(r.빈도) || 0]));
+    for (const w of 단어들) w.빈도 = 표.get(w.id) ?? 0;
+  } catch (e) {
+    console.warn("빈도를 못 읽었습니다. 빈도 없이 줄을 세웁니다:", e.message);
+  }
+}
+
+const 줄들 = (목록) => 목록.map((w) => `
+  <a class="줄" href="word.html?w=${encodeURIComponent(w.표제어)}">
+    <span>${신호(w)}</span>
+    <span class="이름">${안전하게(w.표제어)}<span class="뜻">${안전하게((w.뜻들 ?? [])[0] ?? "")}</span></span>
+    <span class="오른">못 외움 ${w.못외운횟수}회${w.연속못외움 ? `<br>연속 ${w.연속못외움}번` : ""}${
+      w.빈도 ? `<br>${"⭐".repeat(w.빈도)}` : ""}</span>
+  </a>`).join("");
+
+try {
+  const { 단어들 } = await 단어불러오기();
+  await 빈도붙이기(단어들);
+  const 날 = 오늘();
+
+  let 볼것, 안;
+  if (종류 === "우선") {
+    document.getElementById("제목").textContent = "오늘 가장 필요한 단어";
+    볼것 = 오늘의우선(단어들, 날);
+    안 = `
+      <div class="안내">오늘 "못 외웠다" 를 누른 단어를 <b>지금 나에게 급한 순서</b>로 ${볼것.length}개
+        골랐습니다. 연속으로 못 외운 횟수 → 누적 횟수 → 사용 빈도(⭐) 순입니다.
+        세상에서 자주 쓰는 순서가 아닙니다 — 빈도는 Claude 가 매긴 추정치입니다.</div>
+      ${볼것.length ? `<div class="묶음">${줄들(볼것)}</div>`
+                    : `<div class="안내">오늘 아직 "못 외웠다" 를 누른 단어가 없습니다.</div>`}`;
+  } else {
+    document.getElementById("제목").textContent = "애먹는 단어";
+    const { 계속헷갈리는것, 많이틀린것 } = 애먹는단어(단어들);
+    볼것 = [...계속헷갈리는것, ...많이틀린것];
+    안 = `
+      <div class="안내">🔴 연속 3번 이상 · 🟠 연속 2번 또는 누적 3번 이상 · 🟡 나머지</div>
+      <h3>계속 헷갈리는 단어 (연속 3번 이상)</h3>
+      ${계속헷갈리는것.length ? `<div class="묶음">${줄들(계속헷갈리는것)}</div>`
+        : `<div class="안내">지금은 없습니다. 연속으로 세 번 못 외우면 여기에 나오고, 간격을 기다리지 않고 오늘 다시 나옵니다.</div>`}
+      <h3>많이 틀린 순 (지금까지 누적)</h3>
+      ${많이틀린것.length ? `<div class="묶음">${줄들(많이틀린것)}</div>`
+        : `<div class="안내">아직 못 외운 단어가 없습니다.</div>`}`;
+  }
+
+  본문.className = "";
+  본문.innerHTML = `
+    <div class="묶음"><button class="큰" id="연습" ${볼것.length ? "" : "disabled"}>
+      ${볼것.length}개 연습하기</button></div>
+    <div class="안내">연습은 <b>진도와 오늘 기록에 반영되지 않습니다.</b> 답을 정하고 뒤집어 보는 것만으로도
+      떠올리기 연습이 됩니다. 연습하면서 틀려도 이 목록 순서는 바뀌지 않습니다.</div>
+    ${안}`;
+
+  // 누른 순간의 목록을 맡긴다. 카드에서 다시 계산하면 순서가 달라질 수 있다
+  document.getElementById("연습").addEventListener("click", () => {
+    sessionStorage.setItem("연습볼것", JSON.stringify(볼것.map((w) => w.id)));
+    location.href = `card.html?연습=1&종류=${종류}`;
+  });
+} catch (e) {
+  본문.className = "안내";
+  본문.textContent = e.message;
+}
+</script>
