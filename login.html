@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; padding: 40px 24px;
+         max-width: 420px; margin: auto; background: #f2f2f7; }
+  h1 { font-size: 28px; margin-bottom: 24px; }
+  input, button { font-size: 17px; padding: 14px; width: 100%;
+                  box-sizing: border-box; margin-top: 10px;
+                  border-radius: 10px; border: 1px solid #d1d1d6; }
+  button { background: #007aff; color: #fff; border: none; margin-top: 18px; }
+  #말 { margin-top: 16px; color: #c0392b; font-size: 14px; }
+</style>
+<h1>JD Voca</h1>
+<form id="칸">
+  <input id="메일" type="email" placeholder="이메일" autocomplete="username" required>
+  <input id="비번" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+  <button type="submit" id="단추">로그인</button>
+</form>
+<div id="말"></div>
+
+<script type="module">
+import { supabase, 지금사용자 } from "./js/db.js";
+
+// 이미 로그인돼 있으면 바로 들어간다. 홈 화면 웹앱은 저장소가 지워지지 않아
+// 한 번 로그인하면 계속 유지된다 (WebKit Bug 237350)
+if (await 지금사용자()) location.replace("index.html");
+
+document.getElementById("칸").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const 말 = document.getElementById("말");
+  const 단추 = document.getElementById("단추");
+  말.textContent = "";
+  단추.disabled = true;
+  단추.textContent = "들어가는 중…";
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email: document.getElementById("메일").value,
+    password: document.getElementById("비번").value,
+  });
+
+  if (error) {
+    말.textContent = "로그인하지 못했습니다: " + error.message;
+    단추.disabled = false;
+    단추.textContent = "로그인";
+  } else {
+    location.replace("index.html");
+  }
+});
+</script>
