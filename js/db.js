@@ -49,6 +49,8 @@ export async function 저장하기(약속, 실패문구 = "저장하지 못했�
  * 실패를 알린다. **`alert()` 을 쓰지 않는다** — 화면이 멈추고, 홈 화면 웹앱에서
  * 투박하게 뜨고, 눌러서 닫기 전까지 아무것도 못 한다. 빨간 띠를 위에 붙인다
  */
+let 띠타이머 = null;
+
 export function 알리기(글, 좋은소식 = false) {
   let 띠 = document.getElementById("알림띠");
   if (!띠) {
@@ -56,11 +58,30 @@ export function 알리기(글, 좋은소식 = false) {
     띠.id = "알림띠";
     띠.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99;"
       + "color:#fff;padding:12px 16px;font:14px/1.5 -apple-system,sans-serif;"
-      + "box-shadow:0 2px 8px rgba(0,0,0,.2)";
+      + "box-shadow:0 2px 8px rgba(0,0,0,.2);transition:opacity .4s";
     띠.addEventListener("click", () => 띠.remove());
     document.body.appendChild(띠);
   }
   // 잘 된 일(가져오기 결과 등)은 초록, 실패는 빨강. 누르면 닫힌다
   띠.style.background = 좋은소식 ? "#2e7d32" : "#c0392b";
+  띠.style.opacity = "1";
   띠.textContent = 글;
+
+  // **초록 띠는 저절로 사라진다** (사용자 요청 2026-12-01: 메뉴를 옮기기 전에는 안 없어졌다).
+  // 글 길이에 맞춰 3~7초. **빨간 띠는 남긴다** — 실패는 읽고 다시 눌러야 하는 것이라 놓치면 안 된다
+  clearTimeout(띠타이머);
+  if (좋은소식) {
+    const 초 = Math.min(7, Math.max(3, 글.length / 15));
+    띠타이머 = setTimeout(() => {
+      띠.style.opacity = "0";
+      setTimeout(() => 띠.remove(), 400);
+    }, 초 * 1000);
+  }
+
+  // `?말=…` 로 받은 결과는 주소에서 지운다 — 새로고침하면 같은 띠가 또 뜨지 않게
+  const 주소 = new URL(location.href);
+  if (주소.searchParams.has("말")) {
+    주소.searchParams.delete("말");
+    history.replaceState(null, "", 주소.pathname + 주소.search + 주소.hash);
+  }
 }
