@@ -73,7 +73,12 @@ document.getElementById("시작").addEventListener("click", async () => {
       적기(`  소속 ${Math.min(i + 1000, 잇기.length)}/${잇기.length}`);
     }
 
-    await supabase.from("설정").insert({});
+    // 빈 몸통을 보내면 PostgREST 가 거절한다. 값을 적어 보낸다
+    // (지금 아이폰 앱에 들어 있는 값과 같게 맞췄다)
+    const { error: e4 } = await supabase.from("설정")
+      .insert({ 하루개수: 40, 새단어최소: 5 });
+    if (e4) throw e4;
+    적기("설정 올림");
 
     적기("\n=== 다시 꺼내 대조 ===");
     // PostgREST 는 한 번에 돌려주는 줄 수에 한도가 있다. 끝까지 나눠 읽는다 —
