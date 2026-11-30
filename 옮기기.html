@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데이터 옮기기 · JD Voca</title>
+<style>
+  body { font-family: -apple-system, sans-serif; padding: 24px; max-width: 760px; margin: auto; }
+  button { font-size: 17px; padding: 14px 22px; border-radius: 10px;
+           border: none; background: #007aff; color: #fff; }
+  button:disabled { background: #c7c7cc; }
+  pre { background: #f2f2f7; padding: 14px; border-radius: 10px;
+        white-space: pre-wrap; font-size: 13px; line-height: 1.6; }
+</style>
+<h1>데이터 옮기기</h1>
+<p>아이폰에서 꺼낸 단어·진도·예문을 Supabase 로 옮깁니다. <b>한 번만</b> 누르세요.</p>
+<button id="시작">옮기기 시작</button>
+<pre id="기록">기다리는 중…</pre>
+
+<script type="module">
+import { supabase, 지금사용자 } from "./js/db.js";
+
+const 기록 = document.getElementById("기록");
+const 적기 = (글) => { 기록.textContent += "\n" + 글; };
+기록.textContent = "";
+
+const 사용자 = await 지금사용자();
+if (!사용자) {
+  적기("⚠️ 로그인이 안 돼 있습니다. login.html 에서 먼저 로그인하세요.");
+  document.getElementById("시작").disabled = true;
+} else {
+  적기("로그인됨: " + 사용자.email);
+}
+
+document.getElementById("시작").addEventListener("click", async () => {
+  const 단추 = document.getElementById("시작");
+  단추.disabled = true;
+  try {
+    적기("파일 읽는 중…");
+    const 것 = await (await fetch("올릴것.json")).json();
+    적기(`단어 ${것.단어들.length}개 · 단어장 ${것.단어장들.length}개를 읽었습니다`);
+
+    // 이미 올린 것이 있으면 멈춘다. 두 번 올리면 겹친다
+    const { count } = await supabase.from("단어").select("*", { count: "exact", head: true });
+    if (count > 0) {
+      적기(`⚠️ 이미 단어가 ${count}개 있습니다. 멈춥니다.`);
+      단추.disabled = false; return;
+    }
+
+    const { data: 책들, error: e1 } = await supabase.from("단어장")
+      .insert(것.단어장들.map(b => ({ 이름: b.이름, 복습대상: b.복습대상,
+                                   문장: b.문장, 시트주소: b.시트주소 }))).select();
+    if (e1) throw e1;
+    const 책id = new Map(책들.map(b => [b.이름, b.id]));
+    적기(`단어장 ${책들.length}개 올림`);
+
+    const 단어id = new Map();
+    for (let i = 0; i < 것.단어들.length; i += 500) {
+      const 몫 = 것.단어들.slice(i, i + 500).map(({ 단어장이름들, ...나머지 }) => 나머지);
+      const { data, error } = await supabase.from("단어").insert(몫).select("id,표제어");
+      if (error) throw error;
+      for (const r of data) 단어id.set(r.표제어, r.id);
+      적기(`  단어 ${단어id.size}/${것.단어들.length}`);
+    }
+
+    const 잇기 = [];
+    for (const w of 것.단어들)
+      for (const 이름 of w.단어장이름들)
+        if (책id.has(이름) && 단어id.has(w.표제어))
+          잇기.push({ 단어id: 단어id.get(w.표제어), 단어장id: 책id.get(이름) });
+    for (let i = 0; i < 잇기.length; i += 1000) {
+      const { error } = await supabase.from("단어_단어장").insert(잇기.slice(i, i + 1000));
+      if (error) throw error;
+      적기(`  소속 ${Math.min(i + 1000, 잇기.length)}/${잇기.length}`);
+    }
+
+    await supabase.from("설정").insert({});
+
+    적기("\n=== 다시 꺼내 대조 ===");
+    // PostgREST 는 한 번에 돌려주는 줄 수에 한도가 있다. 끝까지 나눠 읽는다 —
+    // 한 번에 읽은 줄 수로 세면 조용히 적게 세고 "맞다"고 할 수 있다
+    const 전부 = [];
+    for (let 시작 = 0; ; 시작 += 1000) {
+      const { data, error } = await supabase.from("단어")
+        .select("단계,못외운횟수,외운횟수,도입됨,자료,뜻들")
+        .order("id").range(시작, 시작 + 999);
+      if (error) throw error;
+      전부.push(...data);
+      if (data.length < 1000) break;
+    }
+    const 셈 = {
+      단어: 전부.length,
+      자료있음: 전부.filter(w => w.자료).length,
+      학습중: 전부.filter(w => w.도입됨).length,
+      뜻없음: 전부.filter(w => !w.뜻들 || !w.뜻들.length).length,
+      단계합: 전부.reduce((s, w) => s + w.단계, 0),
+      못외움합: 전부.reduce((s, w) => s + w.못외운횟수, 0),
+      외움합: 전부.reduce((s, w) => s + w.외운횟수, 0),
+    };
+    const 바람 = {
+      단어: 것.단어들.length,
+      자료있음: 것.단어들.filter(w => w.자료).length,
+      학습중: 것.단어들.filter(w => w.도입됨).length,
+      뜻없음: 0,
+      단계합: 것.단어들.reduce((s, w) => s + w.단계, 0),
+      못외움합: 것.단어들.reduce((s, w) => s + w.못외운횟수, 0),
+      외움합: 것.단어들.reduce((s, w) => s + w.외운횟수, 0),
+    };
+    let 다틀림 = 0;
+    for (const k of Object.keys(바람)) {
+      const 맞나 = 셈[k] === 바람[k];
+      if (!맞나) 다틀림++;
+      적기(`  ${맞나 ? "✔" : "✘"} ${k}: ${셈[k]} (바란것 ${바람[k]})`);
+    }
+    적기(다틀림 ? `\n⚠️ ${다틀림}개가 안 맞습니다. 지우고 다시 해야 합니다.`
+               : "\n✅ 전부 맞습니다. 옮기기 끝났습니다.");
+    document.title = 다틀림 ? `안맞음 ${다틀림}` : "옮기기 끝";
+  } catch (e) {
+    적기("\n✘ 실패: " + (e.message ?? e));
+    document.title = "실패";
+    단추.disabled = false;
+  }
+});
+</script>
