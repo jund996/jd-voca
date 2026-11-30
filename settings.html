@@ -26,6 +26,7 @@
 
 <script type="module">
 import { supabase, 로그인확인, 저장하기, 알리기 } from "./js/db.js";
+import { 단어불러오기, 알림다시짜기 } from "./js/화면.js";
 
 const 사용자 = await 로그인확인();
 if (!사용자) throw new Error("로그인 필요");
@@ -83,8 +84,15 @@ if (error || !설정들?.length) {
         시작시각: 시작, 종료시각: 종료, 하루개수: 개수, 새단어최소: 새최소,
       }).eq("주인", 사용자.id),
       "설정을 저장하지 못했습니다");
-    $("저장").disabled = false;
-    if (됐나) location.href = "index.html";
+    if (!됐나) { $("저장").disabled = false; return; }
+
+    // 시간대와 개수가 바뀌었으니 **아직 안 보낸** 알림을 새 설정으로 다시 짠다.
+    // 이미 보낸 것은 건드리지 않는다
+    const { 단어들, 대상단어장들 } = await 단어불러오기();
+    await 알림다시짜기({
+      단어들, 대상단어장들,
+      설정: { ...s, 시작시각: 시작, 종료시각: 종료, 하루개수: 개수, 새단어최소: 새최소 } });
+    location.href = "index.html";
   });
 
   $("나가기").addEventListener("click", async () => {

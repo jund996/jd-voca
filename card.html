@@ -39,7 +39,7 @@
 
 <script type="module">
 import { supabase, 로그인확인, 저장하기 } from "./js/db.js";
-import { 단어불러오기, 안전하게 } from "./js/화면.js";
+import { 단어불러오기, 안전하게, 알림다시짜기 } from "./js/화면.js";
 import { 외웠다, 못외웠다 } from "./js/간격반복.js";
 import { 오늘셈 } from "./js/통계.js";
 import { 오늘큐 } from "./js/복습큐.js";
@@ -52,10 +52,11 @@ const $ = (id) => document.getElementById(id);
 const 인자들 = new URLSearchParams(location.search);
 const 날 = 오늘();
 
-let 볼것 = [], 현재설정 = null;
+let 볼것 = [], 현재설정 = null, 전부 = null;
 try {
   const { 단어들, 설정, 대상단어장들 } = await 단어불러오기();
   현재설정 = { ...설정 };
+  전부 = { 단어들, 대상단어장들 };
 
   if (인자들.get("몰아서")) {
     // 오늘 화면이 **누른 순간의 목록**을 맡겨 둔다. 여기서 큐를 다시 계산하면
@@ -182,6 +183,10 @@ async function 처리(외웠나) {
     .eq("표제어", w.표제어).eq("보냈나", true).eq("답함", false);
 
   Object.assign(w, 뒤);
+
+  // 이 단어는 이제 오늘 큐에서 빠졌다. 알림을 다시 짜서 다음 단어가 그 자리를 받게 한다
+  알림다시짜기({ ...전부, 설정: 현재설정 });
+
   순번++;
   그리기();
 }
