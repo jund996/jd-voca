@@ -2,64 +2,45 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JD Voca 푸시 실험</title>
+<title>오늘 · JD Voca</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-  body { font-family: -apple-system, sans-serif; padding: 24px; line-height: 1.6; }
-  #상태 { margin-top: 16px; padding: 12px; background: #f2f2f7; border-radius: 8px;
-          white-space: pre-wrap; font-size: 14px; }
-  button { font-size: 17px; padding: 12px 20px; margin-top: 16px; }
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px 16px 60px;
+         background: #f2f2f7; }
+  h1 { font-size: 28px; margin: 8px 0 16px; }
+  .묶음 { background: #fff; border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+  .줄 { display: flex; justify-content: space-between; padding: 14px 16px;
+        border-bottom: 1px solid #ececf0; color: inherit; text-decoration: none; }
+  .줄:last-child { border-bottom: none; }
+  .오른 { color: #8e8e93; }
+  .안내 { color: #8e8e93; font-size: 13px; line-height: 1.5; padding: 0 4px; }
 </style>
-<h1>JD Voca 푸시 실험</h1>
-<p>0단계 실험용입니다. 단어장이 아닙니다.</p>
-<div id="상태">페이지가 열렸습니다.</div>
-<button id="켜기">알림 받기</button>
+<h1>오늘</h1>
+<div id="본문">불러오는 중…</div>
 
 <script type="module">
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { 로그인확인, supabase } from "./js/db.js";
 
-const supabase = createClient(
-  "https://wgtnitpeebwybgagmvjz.supabase.co",
-  "sb_publishable_UJp_FrMKGyEsx54gtIJsuQ_dZvI8HoM");
-const 공개키 = "BFIxEjv7sPl0oEPFBUgdXlfFy0em0Eab5tOftnT8QfdFGbNzxoEgtgLK1VXyenLPAP-yCjrRd5sqBSPkG9G6Z78";
-
-const 상자 = document.getElementById("상태");
-const 적기 = (글) => { 상자.textContent += "\n" + 글; };
-
-function 키바꾸기(b64) {
-  const s = (b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g,"+").replace(/_/g,"/");
-  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const 사용자 = await 로그인확인();
+if (사용자) {
+  // Task 6 에서 진짜 오늘 화면으로 바꾼다. 지금은 로그인이 됐는지만 보인다
+  document.getElementById("본문").innerHTML = `
+    <div class="묶음">
+      <div class="줄"><span>로그인</span><span class="오른">됐습니다 ✅</span></div>
+      <div class="줄"><span>계정</span><span class="오른">${사용자.email}</span></div>
+    </div>
+    <div class="안내">
+      아직 단어를 옮기지 않았습니다. 다음은 <b>데이터 옮기기</b>입니다.
+    </div>
+    <div class="묶음">
+      <div class="줄" style="cursor:pointer" id="나가기">
+        <span style="color:#c0392b">로그아웃</span><span></span>
+      </div>
+    </div>`;
+  document.getElementById("나가기").addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    location.replace("login.html");
+  });
 }
-
-적기(window.matchMedia("(display-mode: standalone)").matches
-  ? "홈 화면 앱으로 열렸습니다 ✅"
-  : "⚠️ Safari 로 열렸습니다. 홈 화면에 추가한 아이콘으로 여세요");
-
-document.getElementById("켜기").addEventListener("click", async () => {
-  try {
-    적기("—");
-    const 허락 = await Notification.requestPermission();
-    적기("권한: " + 허락);
-    if (허락 !== "granted") return;
-
-    const 등록 = await navigator.serviceWorker.register("sw.js");
-    await navigator.serviceWorker.ready;
-    적기("서비스 워커 등록됨");
-
-    const 구독 = await 등록.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: 키바꾸기(공개키),
-    });
-    const j = 구독.toJSON();
-    적기("구독 주소: " + j.endpoint.slice(0, 45) + "…");
-
-    const { error } = await supabase.from("push_구독")
-      .upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth },
-              { onConflict: "endpoint" });
-    적기(error ? "저장 실패: " + error.message : "Supabase 에 저장했습니다 ✅");
-  } catch (e) {
-    적기("오류: " + e.message);
-  }
-});
 </script>
