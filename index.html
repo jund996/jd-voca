@@ -14,9 +14,52 @@
 <h1>JD Voca 푸시 실험</h1>
 <p>0단계 실험용입니다. 단어장이 아닙니다.</p>
 <div id="상태">페이지가 열렸습니다.</div>
-<script>
-  const 상자 = document.getElementById("상태");
-  상자.textContent += "\n" + (window.matchMedia("(display-mode: standalone)").matches
-    ? "홈 화면 앱으로 열렸습니다 ✅"
-    : "⚠️ Safari 로 열렸습니다. 홈 화면에 추가한 아이콘으로 여세요");
+<button id="켜기">알림 받기</button>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  "https://wgtnitpeebwybgagmvjz.supabase.co",
+  "sb_publishable_UJp_FrMKGyEsx54gtIJsuQ_dZvI8HoM");
+const 공개키 = "BFIxEjv7sPl0oEPFBUgdXlfFy0em0Eab5tOftnT8QfdFGbNzxoEgtgLK1VXyenLPAP-yCjrRd5sqBSPkG9G6Z78";
+
+const 상자 = document.getElementById("상태");
+const 적기 = (글) => { 상자.textContent += "\n" + 글; };
+
+function 키바꾸기(b64) {
+  const s = (b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g,"+").replace(/_/g,"/");
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+
+적기(window.matchMedia("(display-mode: standalone)").matches
+  ? "홈 화면 앱으로 열렸습니다 ✅"
+  : "⚠️ Safari 로 열렸습니다. 홈 화면에 추가한 아이콘으로 여세요");
+
+document.getElementById("켜기").addEventListener("click", async () => {
+  try {
+    적기("—");
+    const 허락 = await Notification.requestPermission();
+    적기("권한: " + 허락);
+    if (허락 !== "granted") return;
+
+    const 등록 = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    적기("서비스 워커 등록됨");
+
+    const 구독 = await 등록.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: 키바꾸기(공개키),
+    });
+    const j = 구독.toJSON();
+    적기("구독 주소: " + j.endpoint.slice(0, 45) + "…");
+
+    const { error } = await supabase.from("push_구독")
+      .upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth },
+              { onConflict: "endpoint" });
+    적기(error ? "저장 실패: " + error.message : "Supabase 에 저장했습니다 ✅");
+  } catch (e) {
+    적기("오류: " + e.message);
+  }
+});
 </script>
