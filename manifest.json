@@ -1,5 +1,5 @@
 {
-  "name": "JD Voca 푸시 실험",
+  "name": "JD Voca 단어장",
   "short_name": "JD Voca",
   "start_url": "/jd-voca/",
   "scope": "/jd-voca/",
@@ -7,7 +7,15 @@
   "background_color": "#ffffff",
   "theme_color": "#1f3a93",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }

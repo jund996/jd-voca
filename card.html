@@ -2,11 +2,191 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>카드</title>
-<style>body { font-family: -apple-system, sans-serif; padding: 24px; }</style>
-<h1 id="단어">…</h1>
-<p id="설명">알림을 눌러 이 화면이 열렸다면 4번 항목 통과입니다.</p>
-<script>
-  const w = new URLSearchParams(location.search).get("w");
-  document.getElementById("단어").textContent = w ? `단어: ${w}` : "단어 없음";
+<title>카드 · JD Voca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px;
+         display: flex; flex-direction: column; min-height: 100vh;
+         box-sizing: border-box; -webkit-text-size-adjust: 100%; }
+  #위 { display: flex; justify-content: space-between; color: #8e8e93; font-size: 14px; }
+  #위 a { color: #8e8e93; text-decoration: none; }
+  #가운데 { flex: 1; display: flex; flex-direction: column; justify-content: center;
+            align-items: center; text-align: center; overflow-y: auto; padding: 20px 0; }
+  #표제어 { font-size: 32px; font-weight: 600; margin: 0 0 14px; word-break: break-word; }
+  #뒷면 { display: none; width: 100%; max-width: 420px; }
+  #뒷면.보임 { display: block; }
+  .뜻 { font-size: 20px; margin: 6px 0; }
+  .작은 { font-size: 14px; color: #8e8e93; }
+  .자료 { text-align: left; margin-top: 20px; font-size: 14px; line-height: 1.65; }
+  .자료 h4 { margin: 14px 0 3px; font-size: 12px; color: #8e8e93; font-weight: 600; }
+  .단추들 { display: flex; gap: 10px; }
+  .단추들 button { flex: 1; padding: 16px; font-size: 17px; border-radius: 10px; border: none; }
+  #못외움 { background: #e9e9ef; }
+  #외움 { background: #007aff; color: #fff; }
+  .단추들.잠김 { opacity: .3; pointer-events: none; }
+</style>
+<div id="위"><a href="index.html">← 오늘</a><span id="순번"></span></div>
+<div id="가운데">
+  <h1 id="표제어">…</h1>
+  <div id="뒷면"></div>
+  <div id="안내" class="작은">탭하면 뜻이 보입니다</div>
+</div>
+<div class="단추들 잠김" id="단추들">
+  <button id="못외움">못 외웠다</button>
+  <button id="외움">외웠다</button>
+</div>
+
+<script type="module">
+import { supabase, 로그인확인, 저장하기 } from "./js/db.js";
+import { 단어불러오기, 안전하게 } from "./js/화면.js";
+import { 외웠다, 못외웠다 } from "./js/간격반복.js";
+import { 오늘셈 } from "./js/통계.js";
+import { 오늘큐 } from "./js/복습큐.js";
+import { 오늘 } from "./js/날짜.js";
+
+const 사용자 = await 로그인확인();
+if (!사용자) throw new Error("로그인 필요");
+
+const $ = (id) => document.getElementById(id);
+const 인자들 = new URLSearchParams(location.search);
+const 날 = 오늘();
+
+let 볼것 = [], 현재설정 = null;
+try {
+  const { 단어들, 설정, 대상단어장들 } = await 단어불러오기();
+  현재설정 = { ...설정 };
+
+  if (인자들.get("몰아서")) {
+    // 오늘 화면이 **누른 순간의 목록**을 맡겨 둔다. 여기서 큐를 다시 계산하면
+    // 한 개 처리할 때마다 그 단어가 큐에서 빠져 한 칸씩 건너뛰고 일찍 끝난다
+    const 맡긴것 = sessionStorage.getItem("몰아서볼것");
+    if (맡긴것) {
+      const 자리 = new Map(단어들.map((w) => [w.id, w]));
+      볼것 = JSON.parse(맡긴것).map((id) => 자리.get(id)).filter(Boolean);
+    }
+    if (!볼것.length) {
+      볼것 = 오늘큐({ 단어들, 오늘: 날, 한도: 설정.하루개수,
+                    대상단어장들, 새단어최소: 설정.새단어최소 });
+    }
+  } else {
+    const 찾는것 = 인자들.get("w");
+    const 첫 = 단어들.find((w) => w.표제어 === 찾는것)
+            ?? 단어들.find((w) => w.표제어.toLowerCase() === (찾는것 ?? "").toLowerCase());
+    볼것 = 첫 ? [첫] : [];
+  }
+} catch (e) {
+  $("가운데").innerHTML = `<p class="작은">${안전하게(e.message)}</p>`;
+  $("단추들").style.display = "none";
+  throw e;
+}
+
+let 순번 = 0, 뜻보임 = false;
+
+/**
+ * 예문·유사어는 **눌러서 뜻을 볼 때 그 단어 것만** 읽는다.
+ * 2,875개의 `자료` 를 미리 다 읽으면 2.4 MB 다 — 폰에서 열 때마다 받을 값이 아니다
+ */
+async function 자료채우기(w) {
+  if (w.자료 !== undefined) return;
+  const { data, error } = await supabase.from("단어").select("자료").eq("id", w.id).single();
+  w.자료 = error ? null : data.자료;   // 못 읽어도 카드는 돈다
+}
+
+function 뒷면그리기(w) {
+  const 자 = w.자료 ?? {};
+  const 묶 = (제목, 안) => (안 ? `<h4>${제목}</h4>${안}` : "");
+  $("뒷면").innerHTML = `
+    ${w.발음 ? `<div class="작은">[${안전하게(w.발음)}]</div>` : ""}
+    ${(w.뜻들 ?? []).map((t) => `<div class="뜻">${안전하게(t)}</div>`).join("")}
+    <div class="자료">
+      ${묶("의미", (자.연어 ?? []).map((c) =>
+          `• ${안전하게(c.영어)} → ${안전하게(c.한국어)}`).join("<br>"))}
+      ${묶("예문", (자.예문 ?? []).map((e) =>
+          `${안전하게(e.영어)}<br><span class="작은">${안전하게(e.한국어)}</span>`).join("<br>"))}
+      ${묶("유사어", (자.유사어 ?? []).map(안전하게).join(" · "))}
+      ${자.빈도 ? `<h4>실제 사용 빈도</h4>${"⭐".repeat(자.빈도)}
+                  <br><span class="작은">Claude 가 매긴 추정치입니다</span>` : ""}
+    </div>`;
+}
+
+function 그리기() {
+  if (순번 >= 볼것.length) {
+    $("순번").textContent = "";
+    $("가운데").innerHTML = `
+      <h1 style="font-size:22px">${볼것.length ? "다 봤습니다" : "볼 단어가 없습니다"}</h1>
+      <p class="작은">오늘 외웠다 ${현재설정.오늘외운수}개 · 못 외웠다 ${현재설정.오늘못외운수}개</p>
+      <p><a href="index.html">오늘 화면으로</a></p>`;
+    $("단추들").style.display = "none";
+    sessionStorage.removeItem("몰아서볼것");
+    return;
+  }
+  const w = 볼것[순번];
+  $("순번").textContent = `${순번 + 1} / ${볼것.length}`;
+  $("표제어").textContent = w.표제어;
+  뜻보임 = false;
+  $("뒷면").classList.remove("보임");
+  $("뒷면").innerHTML = "";
+  $("안내").style.display = "";
+  // 뜻을 보기 전에는 못 누르게 잠근다. 안 보고 "외웠다"를 누르는 것을 막는다
+  $("단추들").classList.add("잠김");
+  // 다음 단어 것을 미리 받아 둔다. 넘길 때 멈칫하지 않게
+  if (볼것[순번 + 1]) 자료채우기(볼것[순번 + 1]);
+}
+
+async function 뒤집기() {
+  if (순번 >= 볼것.length || 뜻보임) return;
+  뜻보임 = true;
+  const w = 볼것[순번];
+  $("안내").textContent = "불러오는 중…";
+  await 자료채우기(w);
+  if (볼것[순번] !== w) return;        // 그 사이에 넘어갔으면 버린다
+  뒷면그리기(w);
+  $("뒷면").classList.add("보임");
+  $("안내").style.display = "none";
+  $("안내").textContent = "탭하면 뜻이 보입니다";
+  $("단추들").classList.remove("잠김");
+}
+
+$("가운데").addEventListener("click", 뒤집기);
+
+async function 처리(외웠나) {
+  const w = 볼것[순번];
+  const 뒤 = (외웠나 ? 외웠다 : 못외웠다)(w, 날);
+
+  // **저장이 실패하면 카드를 넘기지 않는다.** 진도는 되찾을 곳이 없다
+  const 됐나 = await 저장하기(
+    supabase.from("단어").update({
+      단계: 뒤.단계, 다음복습일: 뒤.다음복습일, 도입됨: 뒤.도입됨, 졸업: !!뒤.졸업,
+      외운횟수: 뒤.외운횟수, 못외운횟수: 뒤.못외운횟수, 연속실패: 뒤.연속실패,
+      연속못외움: 뒤.연속못외움, 마지막틀린때: 뒤.마지막틀린때,
+    }).eq("id", w.id),
+    "진도를 저장하지 못했습니다");
+  if (!됐나) return;
+
+  // **오늘 값은 날짜를 갱신하기 전에 읽어야 한다** — 어제 쌓인 값이 오늘 것으로 둔갑한다
+  const 오늘것인가 = 현재설정.마지막공부일 === 날;
+  const 셈 = 오늘셈({ 마지막공부일: 현재설정.마지막공부일, 연속일수: 현재설정.연속일수,
+                   오늘푼수: 오늘것인가 ? 현재설정.오늘푼수 : 0 }, 날);
+  const 외운수 = (오늘것인가 ? 현재설정.오늘외운수 : 0) + (외웠나 ? 1 : 0);
+  const 못외운수 = (오늘것인가 ? 현재설정.오늘못외운수 : 0) + (외웠나 ? 0 : 1);
+  현재설정 = { ...현재설정, ...셈, 오늘외운수: 외운수, 오늘못외운수: 못외운수 };
+  await 저장하기(
+    supabase.from("설정")
+      .update({ ...셈, 오늘외운수: 외운수, 오늘못외운수: 못외운수 })
+      .eq("주인", 사용자.id),
+    "오늘 기록을 저장하지 못했습니다");
+
+  // 답했으니 이 단어로 보낸 알림은 끝난 것으로 둔다 (Task 11 에서 쓴다)
+  supabase.from("보낼알림").update({ 답함: true })
+    .eq("표제어", w.표제어).eq("보냈나", true).eq("답함", false);
+
+  Object.assign(w, 뒤);
+  순번++;
+  그리기();
+}
+
+$("외움").addEventListener("click", () => 처리(true));
+$("못외움").addEventListener("click", () => 처리(false));
+그리기();
 </script>

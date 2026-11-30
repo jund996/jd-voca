@@ -40,7 +40,25 @@ export async function 저장하기(약속, 실패문구 = "저장하지 못했�
     if (error) throw error;
     return true;
   } catch (e) {
-    alert(`${실패문구}\n\n다시 눌러 주세요.\n(${e.message ?? e})`);
+    알리기(`${실패문구} — 다시 눌러 주세요. (${e.message ?? e})`);
     return false;
   }
+}
+
+/**
+ * 실패를 알린다. **`alert()` 을 쓰지 않는다** — 화면이 멈추고, 홈 화면 웹앱에서
+ * 투박하게 뜨고, 눌러서 닫기 전까지 아무것도 못 한다. 빨간 띠를 위에 붙인다
+ */
+export function 알리기(글) {
+  let 띠 = document.getElementById("알림띠");
+  if (!띠) {
+    띠 = document.createElement("div");
+    띠.id = "알림띠";
+    띠.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99;background:#c0392b;"
+      + "color:#fff;padding:12px 16px;font:14px/1.5 -apple-system,sans-serif;"
+      + "box-shadow:0 2px 8px rgba(0,0,0,.2)";
+    띠.addEventListener("click", () => 띠.remove());
+    document.body.appendChild(띠);
+  }
+  띠.textContent = 글;
 }
