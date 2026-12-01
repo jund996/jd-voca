@@ -3,7 +3,7 @@ import { supabase } from "./db.js";
 import { 다시계산 } from "./보낼알림.js";
 import { 시각들 } from "./알림시각.js";
 import { 오늘큐 } from "./복습큐.js";
-import { 오늘 } from "./날짜.js";
+import { 오늘, 오늘시작 } from "./날짜.js";
 
 /** 한 번에 돌려주는 줄 수 한도 (PostgREST). 이 수가 오면 더 있다는 뜻이다 */
 const 한판 = 1000;
@@ -80,18 +80,20 @@ export function 줄(왼쪽, 오른쪽, 주소) {
 export async function 알림다시짜기({ 단어들, 설정, 대상단어장들 }) {
   try {
     const { data: 이미보낸것, error } = await supabase.from("보낼알림")
-      .select("id,표제어,보냈나");
+      .select("id,표제어,보냈나,답함,보낼시각");
     if (error) throw error;
 
     const 큐 = 오늘큐({ 단어들, 오늘: 오늘(), 한도: 설정.하루개수,
                      대상단어장들, 새단어최소: 설정.새단어최소 });
     const 때들 = 시각들({ 개수: 큐.length, 시작: 설정.시작시각, 종료: 설정.종료시각 });
-    const { 지울것, 넣을것 } = 다시계산({ 이미보낸것: 이미보낸것 ?? [], 큐, 시각들: 때들 });
+    const { 지울것, 넣을것 } = 다시계산({
+      이미보낸것: 이미보낸것 ?? [], 큐, 시각들: 때들, 오늘시작: 오늘시작() });
 
     // 지우기를 먼저 한다. 넣기를 먼저 하면 그 줄을 방금 지울 목록에 넣어 둔 것과
     // 겹칠 일은 없지만(id 로 지운다), 순서를 지키면 표가 한순간도 부풀지 않는다
-    if (지울것.length) {
-      const { error: e2 } = await supabase.from("보낼알림").delete().in("id", 지울것);
+    // 지난날 줄까지 치우므로 많을 수 있다 — 주소가 너무 길어지지 않게 나눠 보낸다
+    for (let i = 0; i < 지울것.length; i += 200) {
+      const { error: e2 } = await supabase.from("보낼알림").delete().in("id", 지울것.slice(i, i + 200));
       if (e2) throw e2;
     }
     if (넣을것.length) {

@@ -45,7 +45,8 @@ import { 단어불러오기, 안전하게, 알림다시짜기 } from "./js/화�
 import { 외웠다, 못외웠다 } from "./js/간격반복.js";
 import { 오늘셈 } from "./js/통계.js";
 import { 오늘큐 } from "./js/복습큐.js";
-import { 오늘 } from "./js/날짜.js";
+import { 오늘, 오늘시작 } from "./js/날짜.js";
+import { 아직볼것인가 } from "./js/보낼알림.js";
 
 const 사용자 = await 로그인확인();
 if (!사용자) throw new Error("로그인 필요");
@@ -91,8 +92,11 @@ try {
     // 알림 센터를 읽는 길은 없다. 대신 DB 를 본다 — 알림 센터를 지웠어도 남으므로
     // 오히려 정확하다 (설계서 6.2). `?w=` 없이 열려도(앱 아이콘으로 열기) 밀린 것이 나온다
     const 찾는것 = 인자들.get("w");
+    // **오늘 보낸 것만**, 그리고 **아직 볼 차례인 단어만** 잇는다 (2026-12-01 결함 수정 —
+    // 답함 표시가 안 남아 알림을 누를 때마다 지난번에 본 단어가 수십 개씩 다시 나왔다)
     const { data: 밀린것 } = await supabase.from("보낼알림")
-      .select("표제어").eq("보냈나", true).eq("답함", false).order("보낼시각");
+      .select("표제어").eq("보냈나", true).eq("답함", false)
+      .gte("보낼시각", 오늘시작().toISOString()).order("보낼시각");
 
     const 찾기 = (이름) => 단어들.find((w) => w.표제어 === 이름)
       ?? 단어들.find((w) => w.표제어.toLowerCase() === 이름.toLowerCase());
@@ -102,7 +106,8 @@ try {
       if (!이름 || 본것.has(이름)) continue;
       본것.add(이름);
       const w = 찾기(이름);
-      if (w) 볼것.push(w);
+      // 누른 단어는 그대로 보여 준다. 이어 보는 것은 아직 볼 차례인 것만
+      if (w && (이름 === 찾는것 || 아직볼것인가(w, 날))) 볼것.push(w);
     }
   }
 } catch (e) {
@@ -235,9 +240,13 @@ async function 처리(외웠나) {
   // 답한 단어의 알림은 알림 센터에서도 치운다
   알림치우기(w.표제어);
 
-  // 답했으니 이 단어로 보낸 알림은 끝난 것으로 둔다 (Task 11 에서 쓴다)
-  supabase.from("보낼알림").update({ 답함: true })
+  // 답했으니 이 단어로 보낸 알림은 끝난 것으로 둔다.
+  // **반드시 await 한다** — Supabase 질의는 기다리거나 then 을 붙여야 실제로 보내진다.
+  // 예전에는 만들기만 하고 보내지 않아서 답함이 한 번도 안 남았다 (2026-12-01).
+  // 실패해도 진도는 이미 저장됐으니 카드는 넘긴다 — 밀린 목록은 단어 상태로도 거르므로 다시 나오지 않는다
+  const { error: 답함오류 } = await supabase.from("보낼알림").update({ 답함: true })
     .eq("표제어", w.표제어).eq("보냈나", true).eq("답함", false);
+  if (답함오류) console.warn("답함 표시를 못 남겼습니다:", 답함오류.message);
 
   Object.assign(w, 뒤);
 

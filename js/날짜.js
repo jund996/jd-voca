@@ -9,6 +9,11 @@ export function 오늘(기준 = new Date()) {
   }).format(기준);
 }
 
+/** 서울 기준 오늘 0시. 보낼알림처럼 시각(timestamptz)을 날짜로 가를 때 쓴다 */
+export function 오늘시작(기준 = new Date()) {
+  return new Date(`${오늘(기준)}T00:00:00+09:00`);
+}
+
 /** `YYYY-MM-DD` 에 n 일을 더한다. 음수면 뺀다 */
 export function 날더하기(날, n) {
   const [y, m, d] = 날.split("-").map(Number);
