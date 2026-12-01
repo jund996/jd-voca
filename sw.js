@@ -26,24 +26,38 @@ self.addEventListener("push", (e) => {
     self.registration.showNotification(문장인가 ? "영어로 말해 보기" : 내용.단어, {
       body: 문장인가 ? 내용.단어 : 내용.본문,
       icon: "icon-192.png",
+      // 단어마다 이름표를 단다. 같은 단어가 또 오면 쌓이지 않고 갈아 끼워지고,
+      // 카드에서 답한 단어의 알림만 골라 지울 수 있다
+      tag: 내용.단어,
       data: { 단어: 내용.단어 },
     })
   );
 });
 
-// 알림을 누르면 카드 화면을 연다
+/** 떠 있는 알림을 지운다. 이름표를 주면 그 단어 것만. 안 되는 기기면 조용히 넘어간다 */
+async function 알림치우기(이름표) {
+  try {
+    const 목록 = await self.registration.getNotifications(이름표 ? { tag: 이름표 } : undefined);
+    for (const n of 목록) n.close();
+  } catch (_) { /* 지원하지 않으면 그대로 둔다 — 카드는 DB 로 밀린 것을 보여 주므로 손해는 없다 */ }
+}
+
+// 알림을 누르면 카드 화면을 연다.
+// **쌓인 알림은 한꺼번에 걷는다** (iOS 앱과 같다, 2026-12-01 사용자: "12개가 쌓였는데 하나 눌러
+// 쭉 봤더니 나머지 알림이 그대로 살아 있다"). 카드는 누른 것부터 "보냈는데 답 안 한 것" 을
+// DB 에서 모두 이어 보여 주므로, 알림 센터에 남겨 두면 이미 본 단어를 또 누르게 된다
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const 단어 = (e.notification.data && e.notification.data.단어) || "test";
   const 주소 = new URL(`card.html?w=${encodeURIComponent(단어)}`, self.location).href;
-  e.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((창들) => {
-      for (const 창 of 창들) {
-        if (창.url.startsWith(self.location.origin) && "navigate" in 창) {
-          return 창.navigate(주소).then((c) => c.focus());
-        }
+  e.waitUntil((async () => {
+    await 알림치우기();
+    const 창들 = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const 창 of 창들) {
+      if (창.url.startsWith(self.location.origin) && "navigate" in 창) {
+        return 창.navigate(주소).then((c) => c.focus());
       }
-      return clients.openWindow(주소);
-    })
-  );
+    }
+    return clients.openWindow(주소);
+  })());
 });
